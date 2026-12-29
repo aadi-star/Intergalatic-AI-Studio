@@ -7,6 +7,7 @@ import {
   Mic, 
   Volume2, 
   RefreshCcw, 
+  RefreshCw,
   Download, 
   Play, 
   Pause, 
@@ -50,9 +51,11 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
   const [videoPrompt, setVideoPrompt] = useState('');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
   const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
+  const [duration, setDuration] = useState<'6s' | '8s' | '10s'>('6s');
   const [generatingVideo, setGeneratingVideo] = useState(false);
   const [videoJob, setVideoJob] = useState<{ videoId?: string; operationName?: string; provider?: string } | null>(null);
   const [generatedVideoUrl, setGeneratedVideoUrl] = useState<string | null>(null);
+  const [generatedPromptSnapshot, setGeneratedPromptSnapshot] = useState<string>('');
   const [videoProgressText, setVideoProgressText] = useState('');
   const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
   const [loadingVideoBlob, setLoadingVideoBlob] = useState(false);
@@ -61,6 +64,7 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
   const [canPlayReady, setCanPlayReady] = useState(false);
   const [downloadingVideo, setDownloadingVideo] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const getVideoMimeType = (url: string | null): string => {
     if (!url) return 'video/mp4';
@@ -75,10 +79,13 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
 
   useEffect(() => {
     let active = true;
+    let fallbackTimer: any = null;
+
     if (generatedVideoUrl) {
       setVideoLoadState('loading');
       setVideoErrorDetails(null);
       setCanPlayReady(false);
+      setLoadingVideoBlob(false);
       
       if (generatedVideoUrl.startsWith('data:')) {
         setLocalVideoUrl(generatedVideoUrl);
@@ -86,55 +93,37 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
         setCanPlayReady(true);
         return;
       }
-      if (generatedVideoUrl.startsWith('http') && !generatedVideoUrl.includes('/api/')) {
-        const proxiedUrl = `/api/proxy-video?url=${encodeURIComponent(generatedVideoUrl)}`;
-        setLocalVideoUrl(proxiedUrl);
-        return;
-      }
       
-      setLoadingVideoBlob(true);
+      // Set the video stream URL directly for reliable HTML5 video decoding
+      setLocalVideoUrl(generatedVideoUrl);
 
-      const fetchWithRetry = async (url: string, maxRetries = 3, initialDelay = 1000): Promise<Blob> => {
-        let lastError: any = null;
-        for (let attempt = 1; attempt <= maxRetries; attempt++) {
-          try {
-            const res = await fetch(url);
-            if (!res.ok) throw new Error(`Video fetch status code ${res.status}`);
-            return await res.blob();
-          } catch (err: any) {
-            lastError = err;
-            console.warn(`[Video Fetch Platform] Trial ${attempt}/${maxRetries} failed for ${url}:`, err);
-            if (attempt < maxRetries) {
-              await new Promise(resolve => setTimeout(resolve, initialDelay * attempt));
-            }
-          }
+      // Auto-resolve fallback: unblock loading overlay after 800ms regardless of browser autoplay policy
+      fallbackTimer = setTimeout(() => {
+        if (active) {
+          setVideoLoadState(prev => (prev === 'loading' ? 'loaded' : prev));
+          setLoadingVideoBlob(false);
+          setCanPlayReady(true);
         }
-        throw lastError || new Error("Failed after maximum retries");
-      };
+      }, 800);
 
-      fetchWithRetry(generatedVideoUrl)
-        .then(blob => {
-          if (!active) return;
-          const url = URL.createObjectURL(blob);
-          setLocalVideoUrl(url);
-          setLoadingVideoBlob(false);
-        })
-        .catch(err => {
-          if (!active) return;
-          console.error("Local video blob generation failed, attempting backup-proxy fallback stream:", err);
-          const proxiedUrl = `/api/proxy-video?url=${encodeURIComponent(generatedVideoUrl)}`;
-          setLocalVideoUrl(proxiedUrl);
-          setLoadingVideoBlob(false);
-        });
+      if (videoRef.current) {
+        try {
+          videoRef.current.load();
+        } catch (e) {
+          // ignore
+        }
+      }
 
       return () => {
         active = false;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
       };
     } else {
       setLocalVideoUrl(null);
       setVideoLoadState('idle');
       setVideoErrorDetails(null);
       setCanPlayReady(false);
+      setLoadingVideoBlob(false);
     }
   }, [generatedVideoUrl]);
 
@@ -196,9 +185,13 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
     };
   }, [isRecording]);
 
-  // Clean playbacks on unmount
+  // Clean playbacks & polling on unmount
   useEffect(() => {
     return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
       if (audioPlaybackRef.current) {
         audioPlaybackRef.current.pause();
       }
@@ -219,19 +212,21 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
       return;
     }
     setDownloadingVideo(true);
-    triggerNotification("Initializing secure cross-origin file download...", "info");
+    triggerNotification("Preparing MP4 video download...", "info");
     
     try {
       let downloadUrl = generatedVideoUrl;
       if (localVideoUrl && (localVideoUrl.startsWith('blob:') || localVideoUrl.startsWith('data:'))) {
         downloadUrl = localVideoUrl;
-      } else {
+      } else if (generatedVideoUrl.startsWith('/api/generated-video/')) {
+        downloadUrl = `${generatedVideoUrl}?download=1`;
+      } else if (generatedVideoUrl.startsWith('http')) {
         downloadUrl = `/api/proxy-video?url=${encodeURIComponent(generatedVideoUrl)}`;
       }
 
       const response = await fetch(downloadUrl);
       if (!response.ok) {
-        throw new Error(`Server returned proxy/direct download status code ${response.status}`);
+        throw new Error(`Download request failed (HTTP ${response.status})`);
       }
       
       const blob = await response.blob();
@@ -239,25 +234,16 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
       
       const link = document.createElement('a');
       link.href = objectUrl;
-      link.download = `veo-cinematic-${Date.now()}.mp4`;
+      link.download = `council-ai-clip-${Date.now()}.mp4`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(objectUrl);
       
-      triggerNotification("Cinematic video transmission downloaded successfully to local drive.", "success");
+      triggerNotification("AI video clip downloaded successfully.", "success");
     } catch (err: any) {
-      console.error("Secure video download failure:", err);
-      triggerNotification("Direct download failed. Routing request via backup tab channel...", "error");
-      try {
-        const link = document.createElement('a');
-        link.href = localVideoUrl || generatedVideoUrl;
-        link.download = "veo-cinematic.mp4";
-        link.target = "_blank";
-        link.click();
-      } catch (fallbackErr) {
-        console.error("Direct fallback channel collapsed:", fallbackErr);
-      }
+      console.error("Video download failure:", err);
+      triggerNotification(err?.message || "Failed to download generated video.", "error");
     } finally {
       setDownloadingVideo(false);
     }
@@ -280,90 +266,114 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
   };
 
   const handleGenerateVideo = async () => {
-    if (!videoPrompt.trim()) {
+    const cleanPrompt = videoPrompt.trim();
+    if (!cleanPrompt) {
       triggerNotification("Please enter a narrative prompt first.", "error");
       return;
+    }
+
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
     }
 
     try {
       setGeneratingVideo(true);
       setGeneratedVideoUrl(null);
-      setVideoProgressText("Re-routing solar vectors and aligning quantum grid...");
-      triggerNotification("Synthesizing cosmic video stream on the server...", "info");
+      setLocalVideoUrl(null);
+      setVideoErrorDetails(null);
+      setVideoLoadState('idle');
+      setGeneratedPromptSnapshot(cleanPrompt);
+      setVideoProgressText("Dispatching prompt to Gemini Omni Flash video engine...");
+      triggerNotification("Generating your custom AI video clip — this typically takes 30 to 90 seconds.", "info");
 
       const response = await fetch('/api/generate-video-text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: videoPrompt,
+          prompt: cleanPrompt,
           aspectRatio,
-          resolution
+          resolution,
+          duration
         })
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Cinema core failed (${response.status})`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) {
+        throw new Error(data.error || `AI video generation failed (HTTP ${response.status})`);
       }
 
-      const data = await response.json();
-      if (data.error) throw new Error(data.error);
-
       setVideoJob(data);
-      pollVideoStatus(data);
+      pollVideoStatus(data, cleanPrompt);
 
     } catch (err: any) {
       console.error(err);
-      triggerNotification(err.message || "Failed initializing Veo video link.", "error");
+      triggerNotification(err.message || "Failed to start AI video generation.", "error");
       setGeneratingVideo(false);
     }
   };
 
-  const pollVideoStatus = (jobData: { videoId?: string; operationName?: string; provider?: string }) => {
+  const pollVideoStatus = (jobData: { videoId?: string; operationName?: string; provider?: string }, promptSnapshot: string) => {
     let attempts = 0;
-    const intervalTime = 2000;
-    setVideoProgressText("Fusing temporal layers and rasterizing voxels... (0s)");
+    const maxAttempts = 105; // ~5.25 minutes max to match 300s Gemini Omni timeout
+    const intervalTime = 3000;
+    setVideoProgressText("Rendering AI video frames with Gemini Omni Flash... (0s)");
 
     const interval = setInterval(async () => {
       attempts++;
       const durationSeconds = Math.round((attempts * intervalTime) / 1000);
-      setVideoProgressText(`Fusing temporal layers and rasterizing voxels... (${durationSeconds}s)`);
+      setVideoProgressText(`Rendering AI video frames with Gemini Omni Flash... (${durationSeconds}s)`);
+
+      if (attempts > maxAttempts) {
+        clearInterval(interval);
+        pollIntervalRef.current = null;
+        setGeneratingVideo(false);
+        setVideoJob(null);
+        triggerNotification("Video generation timed out after 5 minutes. Please try a shorter duration or simpler prompt.", "error");
+        return;
+      }
 
       try {
-        const queryParams = jobData.operationName
-          ? `operationName=${encodeURIComponent(jobData.operationName)}&provider=veo`
-          : `videoId=${jobData.videoId}&provider=simulated_veo`;
+        const provider = jobData.provider || 'omni';
+        const queryParams = `videoId=${encodeURIComponent(jobData.videoId || '')}&provider=${encodeURIComponent(provider)}`;
 
         const res = await fetch(`/api/check-animate-status?${queryParams}`);
-        if (!res.ok) throw new Error("Verification link severed by remote host.");
+        const statusData = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(statusData.error || `Status check failed (HTTP ${res.status})`);
+        }
 
-        const statusData = await res.json();
         if (statusData.status === 'completed' && statusData.videoUrl) {
           clearInterval(interval);
+          pollIntervalRef.current = null;
           setGeneratedVideoUrl(statusData.videoUrl);
           setGeneratingVideo(false);
           setVideoJob(null);
-          triggerNotification("Cinematic video stream generated successfully!", "success");
+          triggerNotification("Your custom AI video clip is ready!", "success");
           if (onAddBRoll) {
-            const labelText = videoPrompt ? (videoPrompt.length > 40 ? videoPrompt.substring(0, 37) + '...' : videoPrompt) : 'Custom Forge Loop';
+            const labelText = promptSnapshot.length > 40 ? promptSnapshot.substring(0, 37) + '...' : promptSnapshot;
             onAddBRoll({
-              id: `lab-${Date.now()}`,
+              id: jobData.videoId || `lab-${Date.now()}`,
               url: statusData.videoUrl,
               label: `Media Lab: ${labelText}`
             });
           }
         } else if (statusData.status === 'failed') {
           clearInterval(interval);
-          throw new Error(statusData.error || "The Veo computation core suffered structural collapse.");
+          pollIntervalRef.current = null;
+          throw new Error(statusData.error || "Gemini Omni video generation failed.");
         }
       } catch (err: any) {
         clearInterval(interval);
+        pollIntervalRef.current = null;
         console.error(err);
-        triggerNotification(err.message || "Error during status polling.", "error");
+        triggerNotification(err.message || "Error while checking video generation status.", "error");
         setGeneratingVideo(false);
         setVideoJob(null);
       }
     }, intervalTime);
+
+    pollIntervalRef.current = interval;
   };
 
   // --- Audio Transcription Functions ---
@@ -520,15 +530,22 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
     };
 
     rec.onerror = (e: any) => {
-      console.error("Speech Recognition Error: ", e);
-      if (e.error === 'no-speech') {
-        rec.stop();
-        // restart listening
+      const errCode = e?.error || 'interrupted';
+      if (errCode === 'no-speech' || errCode === 'aborted') {
+        // Normal pause / cycle transition
+        try { rec.stop(); } catch (_) {}
         setTimeout(() => {
-          if (isVoiceActive) rec.start();
-        }, 1000);
+          if (isVoiceActive) {
+            try { rec.start(); } catch (_) {}
+          }
+        }, 1200);
+      } else if (errCode === 'not-allowed' || errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+        triggerNotification("Microphone input restricted by browser or deck permissions. Activating neural voice simulation.", "info");
+        setIsVoiceActive(false);
+        setVoiceStatus('idle');
+        simulateVoiceConversation();
       } else {
-        triggerNotification(`Comms link anomaly: ${e.error}`, "error");
+        triggerNotification(`Comms link notice: ${errCode}`, "info");
         setIsVoiceActive(false);
         setVoiceStatus('idle');
       }
@@ -744,7 +761,7 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                   <Video className="w-5 h-5 text-amber-500" />
                   <span>Interactive Text-To-Video Forge</span>
                 </h3>
-                <p className="text-xs text-starlight/45 mt-1 font-mono">POWERED BY GOOGLE VEO 3.1 CINEMATIC MODEL</p>
+                <p className="text-xs text-starlight/45 mt-1 font-mono">POWERED BY GEMINI OMNI FLASH AI VIDEO ENGINE</p>
               </div>
               <button 
                 onClick={handleEnhancePrompt} 
@@ -765,7 +782,7 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               <div className="space-y-2">
                 <span className="text-[10px] font-mono text-starlight/40 uppercase tracking-widest block">Cinema Aspect Ratio</span>
                 <div className="flex gap-3">
@@ -776,13 +793,13 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                     <button
                       key={ratio.id}
                       onClick={() => setAspectRatio(ratio.id as any)}
-                      className={`flex-1 py-3 px-4 border rounded-xl font-mono text-xs text-center transition-all cursor-pointer ${
+                      className={`flex-1 py-3 px-3 border rounded-xl font-mono text-xs text-center transition-all cursor-pointer ${
                         aspectRatio === ratio.id
                           ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 font-bold'
                           : 'border-white/5 bg-white/[0.01] text-starlight/50 hover:bg-white/5'
                       }`}
                     >
-                      <span className="mr-2">{ratio.icon}</span>
+                      <span className="mr-1.5">{ratio.icon}</span>
                       <span>{ratio.label}</span>
                     </button>
                   ))}
@@ -793,13 +810,13 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                 <span className="text-[10px] font-mono text-starlight/40 uppercase tracking-widest block">Core Resolution</span>
                 <div className="flex gap-3">
                   {[
-                    { id: '720p', label: 'HD Cinematic (720p)' },
-                    { id: '1080p', label: 'Full Ultra (1080p)' },
+                    { id: '720p', label: 'HD (720p)' },
+                    { id: '1080p', label: 'Full HD (1080p)' },
                   ].map((resOpt) => (
                     <button
                       key={resOpt.id}
                       onClick={() => setResolution(resOpt.id as any)}
-                      className={`flex-1 py-3 px-4 border rounded-xl font-mono text-xs text-center transition-all cursor-pointer ${
+                      className={`flex-1 py-3 px-3 border rounded-xl font-mono text-xs text-center transition-all cursor-pointer ${
                         resolution === resOpt.id
                           ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 font-bold'
                           : 'border-white/5 bg-white/[0.01] text-starlight/50 hover:bg-white/5'
@@ -810,121 +827,156 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                   ))}
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <span className="text-[10px] font-mono text-starlight/40 uppercase tracking-widest block">Clip Duration</span>
+                <div className="flex gap-2">
+                  {[
+                    { id: '6s', label: '6 sec' },
+                    { id: '8s', label: '8 sec' },
+                    { id: '10s', label: '10 sec' },
+                  ].map((durOpt) => (
+                    <button
+                      key={durOpt.id}
+                      onClick={() => setDuration(durOpt.id as any)}
+                      className={`flex-1 py-3 px-3 border rounded-xl font-mono text-xs text-center transition-all cursor-pointer ${
+                        duration === durOpt.id
+                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-400 font-bold'
+                          : 'border-white/5 bg-white/[0.01] text-starlight/50 hover:bg-white/5'
+                      }`}
+                    >
+                      {durOpt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="pt-4 flex flex-col items-center">
+            <div className="pt-4 flex flex-col items-center space-y-4">
               {generatingVideo ? (
                 <div className="w-full bg-white/[0.02] border border-white/5 rounded-2xl p-8 flex flex-col items-center justify-center space-y-4">
                   <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
-                  <p className="text-sm font-sans font-medium text-starlight text-center">Weaving Spatial Frames from Text...</p>
+                  <p className="text-sm font-sans font-medium text-starlight text-center">Generating Real AI Video from Your Prompt...</p>
                   <p className="text-[10px] font-mono text-amber-400/80 uppercase tracking-wider text-center">{videoProgressText}</p>
+                  <p className="text-[10px] font-mono text-starlight/40 text-center max-w-md">
+                    Prompt: &ldquo;{generatedPromptSnapshot}&rdquo;
+                  </p>
                 </div>
               ) : generatedVideoUrl ? (
                 <div className="w-full space-y-4">
                   <div className="border border-white/10 rounded-2xl overflow-hidden bg-black aspect-video relative group flex items-center justify-center">
                     {(loadingVideoBlob || videoLoadState === 'loading') && videoLoadState !== 'error' ? (
-                      <div className="text-center p-6 space-y-3 z-10 absolute inset-0 bg-black/50 flex flex-col items-center justify-center">
-                        <Loader2 className="w-6 h-6 text-amber-400 animate-spin mx-auto animate-pulse" />
-                        <p className="text-xs font-mono text-amber-400/90 uppercase tracking-wide">Syncing neural video buffer...</p>
-                        <p className="text-[10px] font-mono text-starlight/40 uppercase">Mapping frame array dimensions & spectrum MIME type</p>
+                      <div className="text-center p-6 space-y-3 z-10 absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center">
+                        <Loader2 className="w-6 h-6 text-amber-400 animate-spin mx-auto" />
+                        <p className="text-xs font-mono text-amber-400/90 uppercase tracking-wide">Loading generated video...</p>
                       </div>
                     ) : null}
 
                     {videoLoadState === 'error' && (
                       <div className="absolute inset-0 z-20 bg-neutral-950 p-6 flex flex-col items-center justify-center text-center space-y-4">
                         <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-2xl shrink-0">
-                          <Activity className="w-8 h-8 animate-pulse text-red-500" />
+                          <Activity className="w-8 h-8 text-red-500" />
                         </div>
                         <div className="space-y-1.5 max-w-sm">
-                          <p className="text-[10px] font-mono text-red-400 uppercase font-black tracking-widest leading-relaxed">COGNITIVE VIDEO CONVERGENCE FAIL</p>
+                          <p className="text-[10px] font-mono text-red-400 uppercase font-black tracking-widest leading-relaxed">VIDEO PLAYBACK ERROR</p>
                           <p className="text-xs text-starlight/60 leading-relaxed font-sans">
-                            {videoErrorDetails || "Underlying video asset failed decoding or generated CORS mismatch."}
+                            {videoErrorDetails || "The generated video stream could not be decoded."}
                           </p>
                         </div>
-                        <button
-                          onClick={() => {
-                            console.log("Engaging direct bypass on play error...");
-                            setVideoLoadState('loading');
-                            setVideoErrorDetails("Attempting absolute direct media render stream...");
-                            if (generatedVideoUrl) {
-                              setLocalVideoUrl(generatedVideoUrl);
-                            }
-                          }}
-                          className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold font-mono text-[9px] uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-[0_0_15px_rgba(245,158,11,0.2)]"
-                        >
-                          Bypass Proxy & Re-route Direct
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setVideoLoadState('loading');
+                              setVideoErrorDetails(null);
+                              videoRef.current?.load();
+                              videoRef.current?.play().catch(() => {});
+                            }}
+                            className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white font-mono text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer"
+                          >
+                            Retry Playback
+                          </button>
+                          <button
+                            onClick={handleGenerateVideo}
+                            className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold font-mono text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer"
+                          >
+                            Regenerate Clip
+                          </button>
+                        </div>
                       </div>
                     )}
 
                     <video
                       key={localVideoUrl || generatedVideoUrl || 'no-video'}
                       ref={videoRef}
+                      src={localVideoUrl || generatedVideoUrl || undefined}
                       controls
                       loop
-                      crossOrigin="anonymous"
-                      {...({ referrerPolicy: 'no-referrer' } as any)}
+                      playsInline
+                      autoPlay
+                      preload="auto"
                       className={`w-full h-full object-contain ${videoLoadState === 'error' ? 'hidden' : 'block'}`}
-                      onLoadStart={() => {
-                        console.log("HTML5 Video tag started load.");
-                        setVideoLoadState('loading');
-                        setCanPlayReady(false);
+                      onLoadedMetadata={() => {
+                        setVideoLoadState('loaded');
+                        setLoadingVideoBlob(false);
+                        setCanPlayReady(true);
                       }}
                       onLoadedData={() => {
-                        console.log("HTML5 Video first frame decoded successfully.");
+                        setVideoLoadState('loaded');
+                        setLoadingVideoBlob(false);
+                        setCanPlayReady(true);
                       }}
                       onCanPlay={(e) => {
-                        console.log("HTML5 Video ready signal received: play sequences unblocked.");
                         setVideoLoadState('loaded');
+                        setLoadingVideoBlob(false);
                         setCanPlayReady(true);
-                        
-                        const video = e.currentTarget;
-                        video.play().catch(playErr => {
-                          console.warn("Cybernetic auto-play on canplay throttled by user policy/browser permissions overlay:", playErr);
-                        });
+                        e.currentTarget.play().catch(() => {});
+                      }}
+                      onPlaying={() => {
+                        setVideoLoadState('loaded');
+                        setLoadingVideoBlob(false);
+                        setCanPlayReady(true);
                       }}
                       onError={(e) => {
                         const err = e.currentTarget.error;
                         let errStr = "An unknown error halted playback.";
                         if (err) {
                           switch (err.code) {
-                            case 1: errStr = "PROCESS_ABORTED: The media fetch was cancelled."; break;
-                            case 2: errStr = "NETWORK_ERROR: Cybernetic stream severed mid-download."; break;
-                            case 3: errStr = "DECODE_ERROR: Temporal frames corrupted or MIME conflict."; break;
-                            case 4: errStr = "SOURCE_NOT_SUPPORTED: The format cannot be computed by your matrix."; break;
+                            case 1: errStr = "Video loading was aborted."; break;
+                            case 2: errStr = "Network error while streaming the generated video."; break;
+                            case 3: errStr = "Video decode error in browser."; break;
+                            case 4: errStr = "Video format not supported or clip expired."; break;
                           }
                         }
-                        console.warn("Video render collapsed:", errStr);
+                        console.warn("Video playback error:", errStr);
                         setVideoLoadState('error');
                         setVideoErrorDetails(errStr);
                         setCanPlayReady(false);
                       }}
-                    >
-                      <source 
-                        src={localVideoUrl || generatedVideoUrl || undefined} 
-                        type={getVideoMimeType(localVideoUrl || generatedVideoUrl)}
-                        onError={(e) => {
-                          console.warn("Inner source element caught error during compilation.");
-                          setVideoLoadState('error');
-                          setVideoErrorDetails("Underlying network connection failed or stream mime-type is unrecognized.");
-                        }}
-                      />
-                      Your browser does not support the playback of these deep space video archives.
-                    </video>
+                    />
                   </div>
-                  <div className="flex justify-between items-center bg-white/[0.02] p-4 border border-white/5 rounded-xl">
-                    <div className="overflow-hidden">
-                      <p className="text-xs font-mono text-emerald-400 uppercase font-black tracking-widest">VEOSYNTHESIS COMPLETE</p>
-                      <p className="text-[10px] font-sans text-starlight/60 truncate mt-0.5 mt-1 leading-relaxed">Prompt: "{videoPrompt}"</p>
+                  <div className="flex flex-wrap justify-between items-center gap-3 bg-white/[0.02] p-4 border border-white/5 rounded-xl">
+                    <div className="overflow-hidden min-w-[200px] flex-1">
+                      <p className="text-xs font-mono text-emerald-400 uppercase font-black tracking-widest">AI VIDEO READY</p>
+                      <p className="text-[10px] font-sans text-starlight/60 truncate mt-1 leading-relaxed">Prompt: &ldquo;{generatedPromptSnapshot || videoPrompt}&rdquo;</p>
                     </div>
-                    <a
-                      href={localVideoUrl || generatedVideoUrl}
-                      download="veo-cinematic.mp4"
-                      className="p-3 bg-amber-500 hover:bg-amber-400 text-black rounded-lg transition-all cursor-pointer shadow-[0_0_15px_rgba(245,158,11,0.15)] shrink-0 flex items-center gap-2 text-xs font-sans font-bold"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Download Video</span>
-                    </a>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleGenerateVideo}
+                        className="p-3 bg-white/5 hover:bg-white/10 text-starlight border border-white/10 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono"
+                        title="Generate a fresh AI video from your current prompt"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Generate New Clip</span>
+                      </button>
+                      <button
+                        onClick={downloadVideo}
+                        disabled={downloadingVideo}
+                        className="p-3 bg-amber-500 hover:bg-amber-400 text-black rounded-lg transition-all cursor-pointer shadow-[0_0_15px_rgba(245,158,11,0.15)] shrink-0 flex items-center gap-2 text-xs font-sans font-bold disabled:opacity-50"
+                      >
+                        {downloadingVideo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                        <span>Download Video</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -933,7 +985,7 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                   className="w-full py-4 bg-linear-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-semibold rounded-xl text-sm uppercase tracking-widest transition-all cursor-pointer shadow-[0_0_20px_rgba(251,191,36,0.15)] hover:shadow-[0_0_30px_rgba(251,191,36,0.3)] flex items-center justify-center gap-3 font-bold"
                 >
                   <Sparkles className="w-5 h-5 text-black" />
-                  <span>Generate Video from text</span>
+                  <span>Generate Video from Text</span>
                 </button>
               )}
             </div>

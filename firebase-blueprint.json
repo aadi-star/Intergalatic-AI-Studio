@@ -5,11 +5,11 @@
       "description": "Stores user setting sync, active theme, metadata",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "email": { "type": "string" },
-        "activeTheme": { "type": "string" },
-        "lastActive": { "type": "string", "format": "date-time" },
-        "trailerUrl": { "type": "string" }
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "activeTheme": { "type": "string", "maxLength": 128 },
+        "lastActive": { "type": "string", "format": "date-time", "maxLength": 128 },
+        "trailerUrl": { "type": "string", "maxLength": 2048 }
       },
       "required": ["uid", "email"]
     },
@@ -18,16 +18,16 @@
       "description": "Council character with custom roles and biometric profiles",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "role": { "type": "string" },
-        "avatar": { "type": "string" },
-        "description": { "type": "string" },
-        "voice": { "type": "string" },
-        "trailerUrl": { "type": "string" },
-        "manifesto": { "type": "string" },
-        "lipSyncUrl": { "type": "string" },
-        "animatedVideoUrl": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 256 },
+        "avatar": { "type": "string", "maxLength": 2048 },
+        "description": { "type": "string", "maxLength": 2048 },
+        "voice": { "type": "string", "maxLength": 128 },
+        "trailerUrl": { "type": "string", "maxLength": 2048 },
+        "manifesto": { "type": "string", "maxLength": 65536 },
+        "lipSyncUrl": { "type": "string", "maxLength": 2048 },
+        "animatedVideoUrl": { "type": "string", "maxLength": 2048 },
         "syncSettings": {
           "type": "object",
           "properties": {
@@ -36,7 +36,7 @@
             "blinkFrequency": { "type": "number" }
           }
         },
-        "aestheticTheme": { "type": "string" }
+        "aestheticTheme": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "name", "role", "description"]
     },
@@ -45,15 +45,15 @@
       "description": "Script block module for video series production",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string" },
-        "content": { "type": "string" },
-        "status": { "type": "string" },
-        "audioData": { "type": "string" },
-        "audioMimeType": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 256 },
+        "content": { "type": "string", "maxLength": 65536 },
+        "status": { "type": "string", "enum": ["pending", "generating", "completed"] },
+        "audioData": { "type": "string", "maxLength": 102400 },
+        "audioMimeType": { "type": "string", "maxLength": 128 },
         "isVoiceGenerating": { "type": "boolean" },
-        "bRollUrl": { "type": "string" },
-        "bRollLabel": { "type": "string" }
+        "bRollUrl": { "type": "string", "maxLength": 2048 },
+        "bRollLabel": { "type": "string", "maxLength": 256 }
       },
       "required": ["id", "title", "content", "status"]
     },
@@ -62,11 +62,11 @@
       "description": "A message record inside the secure cognitive core chat",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "role": { "type": "string", "enum": ["user", "assistant"] },
-        "content": { "type": "string" },
-        "timestamp": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "content": { "type": "string", "maxLength": 65536 },
+        "timestamp": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 128 }
       },
       "required": ["id", "role", "content", "timestamp"]
     }

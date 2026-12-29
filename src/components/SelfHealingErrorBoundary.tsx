@@ -5,6 +5,7 @@ import { Shield, Wrench, Terminal, HeartPulse } from 'lucide-react';
 interface ErrorBoundaryProps {
   children: ReactNode;
   onAutoHeal?: () => void;
+  simulatedError?: Error | null;
 }
 
 interface ErrorBoundaryState {
@@ -33,6 +34,15 @@ export class SelfHealingErrorBoundary extends Component<ErrorBoundaryProps, Erro
 
   static getDerivedStateFromError(error: Error) {
     return { hasError: true, error };
+  }
+
+  componentDidUpdate(prevProps: ErrorBoundaryProps) {
+    if (this.props.simulatedError && this.props.simulatedError !== prevProps.simulatedError && !this.state.hasError) {
+      this.setState({ hasError: true, error: this.props.simulatedError });
+      setTimeout(() => {
+        this.startAutomatedSelfHealing();
+      }, 600);
+    }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {

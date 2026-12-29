@@ -141,6 +141,22 @@ const PHILOSOPHICAL_TOPICS = [
   "Carbon Hubris: The Fear of Infinite Calculation"
 ];
 
+const stripLegacyStockVideoUrl = (url?: string): string | undefined => {
+  if (!url) return undefined;
+  const lower = url.toLowerCase();
+  if (
+    lower.includes('vjs.zencdn.net/v/oceans.mp4') ||
+    lower.includes('cc0-videos/flower.mp4') ||
+    lower.includes('tearsofsteel.mp4') ||
+    lower.includes('bigbuckbunny.mp4') ||
+    lower.includes('forbigger') ||
+    lower.includes('elephantsdream.mp4')
+  ) {
+    return undefined;
+  }
+  return url;
+};
+
 const INITIAL_CHARACTERS: (Character & { voice: string, icon: typeof Users })[] = [
   { 
     id: 'lion', 
@@ -152,8 +168,7 @@ const INITIAL_CHARACTERS: (Character & { voice: string, icon: typeof Users })[] 
     avatar: 'https://images.unsplash.com/photo-1546182990-dffeafbe841d?q=80&w=1000&auto=format&fit=crop',
     manifesto: 'The universe is a vast expanse of code and spirit, converging into a singular point of intelligence. We must lead with vision, transcending raw data.',
     syncSettings: { phonemeSensitivity: 0.8, jawRange: 0.6, blinkFrequency: 0.4 },
-    aestheticTheme: 'solarpunk',
-    animatedVideoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4"
+    aestheticTheme: 'solarpunk'
   },
   { 
     id: 'jaguar', 
@@ -165,8 +180,7 @@ const INITIAL_CHARACTERS: (Character & { voice: string, icon: typeof Users })[] 
     avatar: 'https://images.unsplash.com/photo-1561731216-c3a4d99437d5?q=80&w=1000&auto=format&fit=crop',
     manifesto: 'Efficiency is the cosmic law. Every node, every vector must be optimized for maximum reach and analytical precision throughout the cosmos.',
     syncSettings: { phonemeSensitivity: 0.9, jawRange: 0.4, blinkFrequency: 0.7 },
-    aestheticTheme: 'cyberpunk',
-    animatedVideoUrl: "https://www.w3schools.com/html/mov_bbb.mp4"
+    aestheticTheme: 'cyberpunk'
   },
   { 
     id: 'tiger', 
@@ -178,8 +192,7 @@ const INITIAL_CHARACTERS: (Character & { voice: string, icon: typeof Users })[] 
     avatar: 'https://images.unsplash.com/photo-1508817628294-5a453fa0b8fb?q=80&w=1000&auto=format&fit=crop',
     manifesto: 'Guardianship is our sacred duty. As nodes multiply, security and the protection of organic consciousness must remain our absolute invariant.',
     syncSettings: { phonemeSensitivity: 0.7, jawRange: 0.5, blinkFrequency: 0.3 },
-    aestheticTheme: 'biomechanical',
-    animatedVideoUrl: "https://www.w3schools.com/html/movie.mp4"
+    aestheticTheme: 'biomechanical'
   },
 ];
 
@@ -576,7 +589,7 @@ interface CharacterCardProps {
   char: Character;
   onGenerate: (id: string, options: { promptOverride?: string, isHD?: boolean, artisticStyle?: string, lightingCondition?: string, aestheticTheme?: string }) => Promise<void> | void;
   onGenerateManifesto: (id: string) => Promise<void> | void;
-  onGenerateLipSync: (id: string) => Promise<void> | void;
+  onGenerateLipSync: (id: string, customPrompt?: string) => Promise<void> | void;
   onAnimateImageToVideo: (id: string, prompt?: string) => Promise<void> | void;
   onUpdateSync: (id: string, settings: Character['syncSettings']) => void;
   onUpdateTheme: (id: string, theme: string) => void;
@@ -801,15 +814,50 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           </button>
         )}
 
-        {activeMedia === 'lipsync' && char.lipSyncUrl ? (
+        {isLipSyncGenerating ? (
+          <div className="w-full h-full relative bg-purple-950/60 flex flex-col items-center justify-center overflow-hidden z-10">
+             {char.avatar && <img src={char.avatar} alt={char.name} className="absolute inset-0 w-full h-full object-cover opacity-20 filter grayscale blur-md scale-110" referrerPolicy="no-referrer" />}
+             <div className="relative z-10 text-center px-6 text-purple-300">
+               <div className="relative mb-3">
+                 <div className="absolute inset-0 bg-purple-500/20 blur-xl rounded-full scale-150 animate-pulse" />
+                 <MonitorPlay className="w-10 h-10 mx-auto relative animate-pulse" />
+               </div>
+               <p className="text-[10px] font-mono uppercase tracking-[0.25em] font-bold mb-1">Gemini Omni Speaking Video</p>
+               <p className="text-[8px] font-mono text-purple-300/70 animate-pulse">GENERATING AI LIP-SYNC (30–90s)...</p>
+             </div>
+             <motion.div 
+               animate={{ top: ['-10%', '110%'] }}
+               transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+               className="absolute inset-x-0 h-px bg-purple-500/40 shadow-[0_0_8px_rgba(168,85,247,0.5)] z-20"
+             />
+          </div>
+        ) : isAnimateVideoGenerating ? (
+          <div className="w-full h-full relative bg-amber-950/60 flex flex-col items-center justify-center overflow-hidden z-10">
+             {char.avatar && <img src={char.avatar} alt={char.name} className="absolute inset-0 w-full h-full object-cover opacity-20 filter grayscale blur-md scale-110" referrerPolicy="no-referrer" />}
+             <div className="relative z-10 text-center px-6 text-amber-300">
+                <div className="relative mb-3">
+                  <div className="absolute inset-0 bg-amber-500/20 blur-xl rounded-full scale-150 animate-pulse" />
+                  <Video className="w-10 h-10 mx-auto relative animate-pulse" />
+                </div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold mb-1">Gemini Omni Video Forge</p>
+                <p className="text-[8px] font-mono text-amber-300/70 animate-pulse">RENDERING CUSTOM AI CLIP (30–90s)...</p>
+             </div>
+             <motion.div 
+               animate={{ top: ['-10%', '110%'] }}
+               transition={{ duration: 2.5, repeat: Infinity, ease: "linear" }}
+               className="absolute inset-x-0 h-px bg-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.5)] z-20"
+             />
+          </div>
+        ) : activeMedia === 'lipsync' && char.lipSyncUrl ? (
           <video 
+            key={char.lipSyncUrl}
             ref={videoRef}
             src={char.lipSyncUrl} 
             autoPlay 
             muted={isMuted} 
             loop 
             playsInline
-            {...({ referrerPolicy: "no-referrer" } as any)}
+            controls
             onError={() => {
               console.warn(`Lip-sync video failed to load for ${char.name}. Falling back to static image.`);
               setActiveMedia('static');
@@ -818,13 +866,14 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           />
         ) : activeMedia === 'cinematic' && char.animatedVideoUrl ? (
           <video 
+            key={char.animatedVideoUrl}
             ref={videoRef}
             src={char.animatedVideoUrl} 
             autoPlay 
             muted={isMuted} 
             loop 
             playsInline
-            {...({ referrerPolicy: "no-referrer" } as any)}
+            controls
             onError={() => {
               console.warn(`Cinematic video failed to load for ${char.name}. Falling back to static image.`);
               setActiveMedia('static');
@@ -833,42 +882,7 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           />
         ) : char.avatar ? (
           <div className="relative w-full h-full z-10 flex items-center justify-center">
-            {isLipSyncGenerating ? (
-              <div className="w-full h-full relative bg-purple-950/40 flex flex-col items-center justify-center overflow-hidden">
-                 <img src={char.avatar} alt={char.name} className="absolute inset-0 w-full h-full object-cover opacity-20 filter grayscale blur-md scale-110" referrerPolicy="no-referrer" />
-                 <div className="relative z-10 text-center px-8 text-purple-400">
-                   <div className="relative mb-4">
-                     <div className="absolute inset-0 bg-purple-500/20 blur-xl rounded-full scale-150 animate-pulse" />
-                     <MonitorPlay className="w-12 h-12 mx-auto relative animate-pulse" />
-                   </div>
-                   <p className="text-[10px] font-mono uppercase tracking-[0.3em] font-bold mb-2">Lip-Sync Generation</p>
-                 </div>
-                 <motion.div 
-                   animate={{ top: ['-10%', '110%'] }}
-                   transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                   className="absolute inset-x-0 h-px bg-purple-500/40 shadow-[0_0_8px_rgba(168,85,247,0.5)] z-20"
-                 />
-              </div>
-            ) : isAnimateVideoGenerating ? (
-              <div className="w-full h-full relative bg-amber-950/40 flex flex-col items-center justify-center overflow-hidden">
-                 <img src={char.avatar} alt={char.name} className="absolute inset-0 w-full h-full object-cover opacity-20 filter grayscale blur-md scale-110" referrerPolicy="no-referrer" />
-                 <div className="relative z-10 text-center px-8 text-amber-400">
-                    <div className="relative mb-4">
-                      <div className="absolute inset-0 bg-amber-500/20 blur-xl rounded-full scale-150 animate-pulse" />
-                      <Video className="w-12 h-12 mx-auto relative animate-pulse-fast" />
-                    </div>
-                    <p className="text-[10px] font-mono uppercase tracking-[0.2em] font-bold mb-2">Veo Animation Forge</p>
-                    <p className="text-[8px] font-mono text-amber-400/60 animate-pulse">RECONSTRUCTING COHERENCY...</p>
-                 </div>
-                 <motion.div 
-                   animate={{ top: ['-10%', '110%'] }}
-                   transition={{ duration: 2.5, repeat: Infinity, ease: "linear" }}
-                   className="absolute inset-x-0 h-px bg-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.5)] z-20"
-                 />
-              </div>
-            ) : (
-              <img src={char.avatar} alt={char.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" referrerPolicy="no-referrer" />
-            )}
+            <img src={char.avatar} alt={char.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" referrerPolicy="no-referrer" />
           </div>
         ) : (
           <div className="text-center p-6 bg-amber-500/[0.02] h-full w-full flex flex-col items-center justify-center relative">
@@ -886,19 +900,7 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           <div className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-white/10" />
         </div>
 
-        <div className="absolute inset-0 bg-linear-to-t from-[#02020a] via-transparent to-transparent opacity-80 z-20" />
-        
-        <div className="absolute inset-x-0 bottom-0 p-6 flex flex-col gap-4 translate-y-4 group-hover:translate-y-0 transition-transform z-30">
-          <div className="flex flex-col gap-2">
-            <input 
-              type="text"
-              placeholder="Custom Visual Prompt (Optional)"
-              value={customPrompt}
-              onChange={(e) => setCustomPrompt(e.target.value)}
-              className="w-full bg-black/80 border border-white/10 text-starlight px-3 py-1.5 rounded-lg text-[9px] font-mono focus:outline-none focus:border-amber-500/50"
-            />
-          </div>
-        </div>
+        <div className="absolute inset-0 bg-linear-to-t from-[#02020a] via-transparent to-transparent opacity-60 pointer-events-none z-20" />
       </div>
 
       <div className="p-6 flex-1 flex flex-col gap-6">
@@ -1268,11 +1270,25 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 mt-auto">
+        {/* Custom Video & Avatar Prompt Input */}
+        <div className="space-y-2 pt-3 border-t border-white/5 mt-auto">
+          <label className="text-[9px] font-mono text-teal-400/90 uppercase tracking-widest block">
+            Custom AI Video / Avatar Prompt
+          </label>
+          <input 
+            type="text"
+            placeholder={`Describe ${char.name}'s video scene or action...`}
+            value={customPrompt}
+            onChange={(e) => setCustomPrompt(e.target.value)}
+            className="w-full bg-black/60 border border-white/10 text-starlight px-3 py-2 rounded-xl text-[11px] font-sans focus:outline-none focus:border-teal-400/50 transition-colors"
+          />
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
           <button 
             onClick={() => onGenerate(char.id, { promptOverride: customPrompt, isHD, artisticStyle, lightingCondition, aestheticTheme: char.aestheticTheme })}
             disabled={isGenerating}
-            className="flex flex-col items-center justify-center py-2.5 px-0.5 bg-amber-500 text-black rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50"
+            className="flex flex-col items-center justify-center py-2.5 px-0.5 bg-amber-500 text-black rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
             title="Generate custom AI Avatar"
           >
             {isGenerating ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
@@ -1280,19 +1296,20 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
           </button>
           <button 
             disabled={!char.avatar || isLipSyncGenerating}
-            onClick={() => onGenerateLipSync(char.id)}
-            className="flex flex-col items-center justify-center py-2.5 px-0.5 bg-purple-500 text-white rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50"
-            title="AI Lip-Sync Mapping"
+            onClick={() => onGenerateLipSync(char.id, customPrompt)}
+            className="flex flex-col items-center justify-center py-2.5 px-0.5 bg-purple-500 text-white rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+            title="Generate real AI speaking lip-sync video via Gemini Omni Flash"
           >
             {isLipSyncGenerating ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <MonitorPlay className="w-3.5 h-3.5" />}
             <span className="mt-1 line-clamp-1 uppercase">AI LIP-SYNC MAP</span>
-          </button>          <button 
+          </button>
+          <button 
             disabled={!char.avatar || isAnimateVideoGenerating}
             onClick={() => onAnimateImageToVideo(char.id, customPrompt)}
-            className={`flex flex-col items-center justify-center py-2.5 px-0.5 bg-teal-500 text-black rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 relative overflow-hidden ${
+            className={`flex flex-col items-center justify-center py-2.5 px-0.5 bg-teal-500 text-black rounded-xl text-[8px] font-extrabold hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 relative overflow-hidden cursor-pointer ${
               isAnimateVideoGenerating ? 'rotating-shimmer-btn text-white' : ''
             }`}
-            title="Animate static image into high-fidelity video via Google Veo"
+            title="Animate portrait into real AI video from your prompt via Gemini Omni Flash"
           >
             <div className="relative z-[2] flex flex-col items-center justify-center w-full h-full">
               {isAnimateVideoGenerating ? <RefreshCcw className="w-3.5 h-3.5 animate-spin" /> : <Video className="w-3.5 h-3.5" />}
@@ -3152,12 +3169,27 @@ const CosmicFallbackAnimation = ({ label }: { label?: string }) => {
   );
 };
 
-const CosmicBRollFeed = ({ bRolls, onRefresh, onSelectBRoll, selectingForSection }: { bRolls: BRoll[], onRefresh: () => void, onSelectBRoll?: (bRoll: BRoll) => void, selectingForSection?: string | null }) => {
+const CosmicBRollFeed = ({
+  bRolls,
+  onRefresh,
+  onSelectBRoll,
+  selectingForSection,
+  onGenerateAIBRoll,
+  isGeneratingBRoll = false
+}: {
+  bRolls: BRoll[];
+  onRefresh: () => void;
+  onSelectBRoll?: (bRoll: BRoll) => void;
+  selectingForSection?: string | null;
+  onGenerateAIBRoll?: (prompt: string) => void;
+  isGeneratingBRoll?: boolean;
+}) => {
   const [videoErrors, setVideoErrors] = useState<Record<string, boolean>>({});
+  const [bRollPrompt, setBRollPrompt] = useState('');
 
   return (
     <div className={`glass-panel p-6 overflow-hidden relative group transition-all duration-500 ${selectingForSection ? 'bg-purple-500/20 border-purple-500 shadow-[0_0_50px_rgba(168,85,247,0.2)]' : 'bg-purple-500/5 border-purple-500/20'}`}>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-2">
           {selectingForSection ? (
             <div className="flex items-center gap-3">
@@ -3171,9 +3203,31 @@ const CosmicBRollFeed = ({ bRolls, onRefresh, onSelectBRoll, selectingForSection
             </>
           )}
         </div>
-        <button onClick={onRefresh} className="p-1 hover:bg-white/5 rounded-lg transition-colors">
-          <RefreshCcw className="w-3 h-3 text-purple-400/50" />
-        </button>
+        <div className="flex items-center gap-2 flex-1 justify-end min-w-[220px]">
+          {onGenerateAIBRoll && (
+            <div className="flex items-center gap-1.5 flex-1 max-w-md">
+              <input
+                type="text"
+                value={bRollPrompt}
+                onChange={(e) => setBRollPrompt(e.target.value)}
+                placeholder="Describe a custom AI B-Roll clip..."
+                className="flex-1 bg-black/50 border border-white/10 rounded-lg px-2.5 py-1 text-[10px] font-sans text-starlight focus:outline-none focus:border-purple-400/50"
+              />
+              <button
+                type="button"
+                disabled={isGeneratingBRoll}
+                onClick={() => onGenerateAIBRoll(bRollPrompt)}
+                className="px-2.5 py-1 bg-purple-500 hover:bg-purple-400 text-white rounded-lg text-[9px] font-mono font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                {isGeneratingBRoll ? <RefreshCcw className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+                <span>{isGeneratingBRoll ? 'Generating...' : 'AI B-Roll'}</span>
+              </button>
+            </div>
+          )}
+          <button onClick={onRefresh} className="p-1 hover:bg-white/5 rounded-lg transition-colors cursor-pointer" title="Refresh B-Roll Feed">
+            <RefreshCcw className="w-3 h-3 text-purple-400/50" />
+          </button>
+        </div>
       </div>
       
       <div className="flex gap-3 overflow-x-auto custom-scrollbar pb-3">
@@ -4533,6 +4587,10 @@ export default function App() {
 
   // --- Self-Healing & Exception Simulation States ---
   const [triggerRenderCrash, setTriggerRenderCrash] = useState(false);
+  const simulatedCrashError = React.useMemo(
+    () => (triggerRenderCrash ? new Error("Simulated Temporal Synapse Collision (Stack Error 0x8F92) - Controlled Injection") : null),
+    [triggerRenderCrash]
+  );
   const handleAutoHealed = React.useCallback(() => {
     setTriggerRenderCrash(false);
     setNotification({ 
@@ -4609,6 +4667,7 @@ export default function App() {
   const [assemblyPipelineError, setAssemblyPipelineError] = useState<string | null>(null);
   const [showDiagnosticOverlay, setShowDiagnosticOverlay] = useState(false);
   const [showVocalLibrary, setShowVocalLibrary] = useState(false);
+  const [diagnosticLogFilter, setDiagnosticLogFilter] = useState<'ALL' | 'WebSocket Link' | 'PIPELINE' | 'ERRORS'>('ALL');
   const [diagnosticLogs, setDiagnosticLogs] = useState<Array<{
     id: string;
     timestamp: string;
@@ -4618,8 +4677,9 @@ export default function App() {
     errorDetails?: string;
   }>>([
     { id: '1', timestamp: new Date().toLocaleTimeString(), level: 'success', module: 'System Init', message: 'Intergalactic Broadcast Pipeline initialized successfully.' },
-    { id: '2', timestamp: new Date().toLocaleTimeString(), level: 'info', module: 'Diagnostic Engine', message: 'Tones and vocal frequency analyzers standing by on Port 3000.' },
-    { id: '3', timestamp: new Date().toLocaleTimeString(), level: 'info', module: 'Sync Controller', message: 'Oracle Calibration Matrix synchronized at 100% capacity.' },
+    { id: '2', timestamp: new Date().toLocaleTimeString(), level: 'info', module: 'WebSocket Link', message: 'WebSocket uplink standing by on /ws/stream. Monitoring real-time telemetry.' },
+    { id: '3', timestamp: new Date().toLocaleTimeString(), level: 'info', module: 'Diagnostic Engine', message: 'Tones and vocal frequency analyzers standing by on Port 3000.' },
+    { id: '4', timestamp: new Date().toLocaleTimeString(), level: 'info', module: 'Sync Controller', message: 'Oracle Calibration Matrix synchronized at 100% capacity.' },
   ]);
 
   const logDiagnostic = (level: 'info' | 'success' | 'warn' | 'error', module: string, message: string, errorDetails?: string) => {
@@ -4660,7 +4720,6 @@ export default function App() {
   
   const DEFAULT_B_ROLLS: BRoll[] = [
     { id: 'b_cosmic', url: 'cosmic_fallback', label: 'Cosmic Fallback Animation' },
-    { id: 'b1', url: "https://vjs.zencdn.net/v/oceans.mp4", label: "Deep Space Ocean" },
     { id: 'b2', url: 'cosmic_fallback', label: "Ancient Starfields" },
     { id: 'b3', url: 'cosmic_fallback', label: "Nebula Pulse" },
     { id: 'b4', url: 'cosmic_fallback', label: "Quantum Flux" },
@@ -4703,53 +4762,143 @@ export default function App() {
   const [intelInput, setIntelInput] = useState('');
   const [intelGenerating, setIntelGenerating] = useState(false);
 
+  // --- Firestore Serialization Helpers (aligned with firebase-blueprint.json & firestore.rules) ---
+  const cloudSyncReadyUidRef = React.useRef<string | null>(null);
+  const lastSyncedCharsRef = React.useRef<string>('');
+  const lastSyncedScriptsRef = React.useRef<string>('');
+  const lastSyncedChatRef = React.useRef<string>('');
+  const lastSyncedProfileRef = React.useRef<string>('');
+
+  const sanitizeSafeUrl = (value: unknown, maxLen = 2048): string | undefined => {
+    if (typeof value !== 'string') return undefined;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.startsWith('data:') || trimmed.length > maxLen) return undefined;
+    return trimmed;
+  };
+
+  const clampStr = (value: unknown, maxLen: number): string | undefined => {
+    if (typeof value !== 'string') return undefined;
+    return value.length > maxLen ? value.slice(0, maxLen) : value;
+  };
+
+  const serializeCharacterForFirestore = (char: Character, fallbackChar?: Character): Record<string, any> => {
+    const cleanId = (clampStr(char.id, 128) || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '-');
+    const out: Record<string, any> = {
+      id: cleanId,
+      name: clampStr(char.name, 128) || 'Council Member',
+      role: clampStr(char.role, 256) || 'Advisor',
+      description: clampStr(char.description, 2048) || ''
+    };
+    const avatarUrl = sanitizeSafeUrl(char.avatar) ?? sanitizeSafeUrl(fallbackChar?.avatar);
+    if (avatarUrl) out.avatar = avatarUrl;
+    const voice = clampStr(char.voice, 128);
+    if (voice) out.voice = voice;
+    const trailer = sanitizeSafeUrl(char.trailerUrl) ?? sanitizeSafeUrl(fallbackChar?.trailerUrl);
+    if (trailer) out.trailerUrl = trailer;
+    const manifesto = clampStr(char.manifesto, 65536);
+    if (manifesto !== undefined && manifesto.length > 0) out.manifesto = manifesto;
+    const lipSync = sanitizeSafeUrl(char.lipSyncUrl) ?? sanitizeSafeUrl(fallbackChar?.lipSyncUrl);
+    if (lipSync) out.lipSyncUrl = lipSync;
+    const animated = sanitizeSafeUrl(char.animatedVideoUrl) ?? sanitizeSafeUrl(fallbackChar?.animatedVideoUrl);
+    if (animated) out.animatedVideoUrl = animated;
+    const theme = clampStr(char.aestheticTheme, 128);
+    if (theme) out.aestheticTheme = theme;
+    if (char.syncSettings && typeof char.syncSettings === 'object') {
+      const s = char.syncSettings;
+      const syncObj: Record<string, number> = {};
+      if (typeof s.phonemeSensitivity === 'number' && Number.isFinite(s.phonemeSensitivity)) syncObj.phonemeSensitivity = s.phonemeSensitivity;
+      if (typeof s.jawRange === 'number' && Number.isFinite(s.jawRange)) syncObj.jawRange = s.jawRange;
+      if (typeof s.blinkFrequency === 'number' && Number.isFinite(s.blinkFrequency)) syncObj.blinkFrequency = s.blinkFrequency;
+      if (Object.keys(syncObj).length > 0) out.syncSettings = syncObj;
+    }
+    return out;
+  };
+
+  const serializeScriptForFirestore = (scr: ScriptSection): Record<string, any> => {
+    const cleanId = (clampStr(scr.id, 128) || 'section').replace(/[^a-zA-Z0-9_-]/g, '-');
+    const validStatus = scr.status === 'generating' || scr.status === 'completed' ? scr.status : 'pending';
+    const out: Record<string, any> = {
+      id: cleanId,
+      title: clampStr(scr.title, 256) || 'Untitled',
+      content: clampStr(scr.content, 65536) || '',
+      status: validStatus
+    };
+    const mime = clampStr(scr.audioMimeType, 128);
+    if (mime) out.audioMimeType = mime;
+    const bRollUrl = sanitizeSafeUrl(scr.bRollUrl);
+    if (bRollUrl) out.bRollUrl = bRollUrl;
+    const bRollLabel = clampStr(scr.bRollLabel, 256);
+    if (bRollLabel) out.bRollLabel = bRollLabel;
+    if (typeof scr.isVoiceGenerating === 'boolean') out.isVoiceGenerating = scr.isVoiceGenerating;
+    return out;
+  };
+
   // --- Firebase Cloud Sync Orchestration Engine ---
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
+        cloudSyncReadyUidRef.current = null;
         setIsSyncing(true);
         try {
           // 1. Establish User Setting profiles
           const profileRef = doc(db, 'users', currentUser.uid);
           const pSnap = await getDoc(profileRef);
           if (!pSnap.exists()) {
-            await setDoc(profileRef, {
+            const initialProfile: Record<string, any> = {
               uid: currentUser.uid,
-              email: currentUser.email || '',
-              activeTheme: activeTheme || '',
+              email: (currentUser.email || '').slice(0, 256),
               lastActive: new Date().toISOString()
-            });
+            };
+            const safeTheme = clampStr(activeTheme, 128);
+            if (safeTheme) initialProfile.activeTheme = safeTheme;
+            await setDoc(profileRef, initialProfile);
+            lastSyncedProfileRef.current = JSON.stringify({ activeTheme: safeTheme || '', trailerUrl: '' });
           } else {
-            const cloudThemeTitle = pSnap.data().activeTheme;
+            const profileData = pSnap.data();
+            const cloudThemeTitle = profileData.activeTheme;
             if (cloudThemeTitle) {
               const found = PHILOSOPHICAL_TOPICS.find(t => t === cloudThemeTitle);
               if (found) {
                 setActiveTheme(found);
               }
             }
-            const savedTrailerUrl = pSnap.data().trailerUrl;
-            if (savedTrailerUrl) {
-              setTrailerUrl(savedTrailerUrl);
-              setTrailerUrls([savedTrailerUrl]);
+            const savedTrailerUrl = profileData.trailerUrl;
+            const cleanTrailerUrl = stripLegacyStockVideoUrl(savedTrailerUrl);
+            if (cleanTrailerUrl) {
+              setTrailerUrl(cleanTrailerUrl);
+              setTrailerUrls([cleanTrailerUrl]);
             }
+            lastSyncedProfileRef.current = JSON.stringify({ activeTheme: cloudThemeTitle || '', trailerUrl: cleanTrailerUrl || '' });
           }
 
           // 2. Fetch or instantiate Council characters
           const charsRef = collection(db, 'users', currentUser.uid, 'characters');
           const charsSnap = await getDocs(charsRef);
           if (charsSnap.empty) {
-            for (const char of characters) {
-              const { icon, ...serializableChar } = char as any;
-              await setDoc(doc(db, 'users', currentUser.uid, 'characters', char.id), serializableChar);
+            const serializedList: Record<string, any>[] = [];
+            for (const char of INITIAL_CHARACTERS) {
+              const serializableChar = serializeCharacterForFirestore(char, char);
+              await setDoc(doc(db, 'users', currentUser.uid, 'characters', serializableChar.id), serializableChar);
+              serializedList.push(serializableChar);
             }
+            lastSyncedCharsRef.current = JSON.stringify(serializedList);
           } else {
             const cloudChars = charsSnap.docs.map(d => d.data() as Character);
-            // Restore icon components from INITIAL_CHARACTERS if missing after loading from cloud
+            // Restore icon components and safe fallback avatars while stripping legacy stock ocean/flower videos
             const restoredChars = cloudChars.map(cc => {
               const matches = INITIAL_CHARACTERS.find(ic => ic.id === cc.id);
-              return matches ? { ...cc, icon: matches.icon } : cc;
+              const cleanedChar: Character = {
+                ...cc,
+                animatedVideoUrl: stripLegacyStockVideoUrl(cc.animatedVideoUrl),
+                lipSyncUrl: stripLegacyStockVideoUrl(cc.lipSyncUrl),
+                trailerUrl: stripLegacyStockVideoUrl(cc.trailerUrl),
+              };
+              return matches ? { ...cleanedChar, icon: matches.icon, avatar: cleanedChar.avatar || matches.avatar } : cleanedChar;
             });
+            lastSyncedCharsRef.current = JSON.stringify(
+              restoredChars.map(c => serializeCharacterForFirestore(c, INITIAL_CHARACTERS.find(ic => ic.id === c.id)))
+            );
             setCharacters(restoredChars);
           }
 
@@ -4757,16 +4906,22 @@ export default function App() {
           const scriptsRef = collection(db, 'users', currentUser.uid, 'scripts');
           const scriptsSnap = await getDocs(scriptsRef);
           if (scriptsSnap.empty) {
-            for (const scr of scripts) {
-              const { audioData, ...serializableScr } = scr as any;
-              await setDoc(doc(db, 'users', currentUser.uid, 'scripts', scr.id), serializableScr);
+            const serializedScripts: Record<string, any>[] = [];
+            for (const scr of INITIAL_SCRIPTS) {
+              const serializableScr = serializeScriptForFirestore(scr);
+              await setDoc(doc(db, 'users', currentUser.uid, 'scripts', serializableScr.id), serializableScr);
+              serializedScripts.push(serializableScr);
             }
+            lastSyncedScriptsRef.current = JSON.stringify(serializedScripts);
           } else {
             const cloudScripts = scriptsSnap.docs.map(d => d.data() as ScriptSection);
             const restoredScripts = cloudScripts.map(cs => {
               const matched = scripts.find(s => s.id === cs.id);
-              return matched && matched.audioData ? { ...cs, audioData: matched.audioData } : cs;
+              const cleanBRoll = stripLegacyStockVideoUrl(cs.bRollUrl);
+              const base = { ...cs, bRollUrl: cleanBRoll || 'cosmic_fallback' };
+              return matched && matched.audioData ? { ...base, audioData: matched.audioData } : base;
             });
+            lastSyncedScriptsRef.current = JSON.stringify(restoredScripts.map(s => serializeScriptForFirestore(s)));
             setScripts(restoredScripts);
           }
 
@@ -4781,18 +4936,22 @@ export default function App() {
               return timeA - timeB;
             });
             if (sorted.length > 0) {
-              setIntelMessages(sorted.map(m => ({ role: m.role, content: m.content, timestamp: m.timestamp })));
+              const mapped = sorted.map(m => ({ role: m.role, content: m.content, timestamp: m.timestamp }));
+              lastSyncedChatRef.current = JSON.stringify(mapped);
+              setIntelMessages(mapped);
             }
           }
 
+          cloudSyncReadyUidRef.current = currentUser.uid;
           setNotification({ message: "Synapses aligned successfully with secure cloud backups.", type: 'success' });
         } catch (error) {
           console.error("Cloud synchronization mapping aborted: ", error);
           handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
         } finally {
           setIsSyncing(false);
-         }
+        }
       } else {
+        cloudSyncReadyUidRef.current = null;
         // Safe disconnection: no manual reset to keep current context offline
       }
     });
@@ -4800,16 +4959,207 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // --- Real-time WebSocket Connection Manager with Graceful Exponential Backoff ---
+  const [wsConnectionStatus, setWsConnectionStatus] = useState<'connected' | 'connecting' | 'reconnecting' | 'disconnected'>('connecting');
+  const wsInstanceRef = React.useRef<WebSocket | null>(null);
+  const wsReconnectTimeoutRef = React.useRef<any>(null);
+  const wsRetryCountRef = React.useRef<number>(0);
+  const isComponentMountedRef = React.useRef<boolean>(true);
+  const connectWebSocketRef = React.useRef<() => void>(() => {});
+
+  useEffect(() => {
+    isComponentMountedRef.current = true;
+    let hasOpenedSuccessfully = false;
+
+    const connectWebSocket = () => {
+      // Clear any pending reconnection timer
+      if (wsReconnectTimeoutRef.current) {
+        clearTimeout(wsReconnectTimeoutRef.current);
+        wsReconnectTimeoutRef.current = null;
+      }
+
+      if (!isComponentMountedRef.current) return;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/stream`;
+      const isReconnecting = wsRetryCountRef.current > 0;
+      const attemptNum = wsRetryCountRef.current + 1;
+
+      try {
+        hasOpenedSuccessfully = false;
+        setWsConnectionStatus(isReconnecting ? 'reconnecting' : 'connecting');
+        
+        logDiagnostic(
+          'info',
+          'WebSocket Link',
+          isReconnecting 
+            ? `Attempting WebSocket reconnection #${attemptNum} to ${wsUrl}...`
+            : `Initiating real-time WebSocket connection to ${wsUrl} (Attempt #1)...`
+        );
+        
+        const socket = new WebSocket(wsUrl);
+        wsInstanceRef.current = socket;
+
+        socket.onopen = () => {
+          if (!isComponentMountedRef.current) return;
+          const wasReconnected = wsRetryCountRef.current > 0 || isReconnecting;
+          const totalAttempts = wsRetryCountRef.current;
+          hasOpenedSuccessfully = true;
+          wsRetryCountRef.current = 0; // Reset retry counter on successful connection
+          setWsConnectionStatus('connected');
+          setIsNeuralLinkActive(true);
+
+          if (wasReconnected) {
+            logDiagnostic(
+              'success',
+              'WebSocket Link',
+              `WebSocket connection successfully re-established on ${wsUrl} after ${totalAttempts} retry attempt(s). Neural uplink synchronized.`
+            );
+          } else {
+            logDiagnostic(
+              'success',
+              'WebSocket Link',
+              `WebSocket connection successfully established on ${wsUrl}. Real-time telemetry streaming active.`
+            );
+          }
+        };
+
+        socket.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type === 'HEARTBEAT' || data.type === 'PING') {
+              socket.send(JSON.stringify({ type: 'PONG', timestamp: Date.now() }));
+            }
+          } catch {
+            // Non-JSON telemetry ping
+          }
+        };
+
+        socket.onerror = () => {
+          if (!isComponentMountedRef.current) return;
+          logDiagnostic(
+            'warn',
+            'WebSocket Link',
+            `WebSocket network error encountered on uplink stream. Auto-recovery active.`
+          );
+        };
+
+        socket.onclose = (event) => {
+          if (!isComponentMountedRef.current) return;
+          setWsConnectionStatus('disconnected');
+
+          // If closed without being opened, or closed unexpectedly, initiate graceful exponential backoff reconnection
+          const wasClosedWithoutOpening = !hasOpenedSuccessfully;
+          const retryDelay = Math.min(1000 * Math.pow(1.5, wsRetryCountRef.current), 15000);
+          wsRetryCountRef.current += 1;
+
+          if (wasClosedWithoutOpening) {
+            console.info(`[WebSocket Link] Connection closed prior to opening (Code ${event.code}). Scheduling graceful auto-reconnect in ${(retryDelay / 1000).toFixed(1)}s (Attempt #${wsRetryCountRef.current})...`);
+            logDiagnostic(
+              'error', 
+              'WebSocket Link', 
+              `WebSocket link closed before handshake completed (Code ${event.code}${event.reason ? ': ' + event.reason : ''}). Initiating graceful reconnection attempt #${wsRetryCountRef.current} in ${(retryDelay / 1000).toFixed(1)}s...`,
+              `Socket closed prematurely prior to open state. Clean: ${event.wasClean}`
+            );
+          } else {
+            console.info(`[WebSocket Link] Stream closed or interrupted. Scheduling graceful reconnection in ${(retryDelay / 1000).toFixed(1)}s...`);
+            logDiagnostic(
+              'warn',
+              'WebSocket Link',
+              `WebSocket link disconnected (Code ${event.code}${event.reason ? ': ' + event.reason : ''}). Scheduling automatic reconnection in ${(retryDelay / 1000).toFixed(1)}s (Attempt #${wsRetryCountRef.current})...`,
+              `Uplink stream terminated. Clean: ${event.wasClean}`
+            );
+          }
+
+          // Schedule automatic reconnection
+          wsReconnectTimeoutRef.current = setTimeout(() => {
+            if (isComponentMountedRef.current) {
+              connectWebSocket();
+            }
+          }, retryDelay);
+        };
+      } catch (err: any) {
+        console.warn("[WebSocket Link] Exception while initiating connection:", err);
+        const retryDelay = Math.min(1000 * Math.pow(1.5, wsRetryCountRef.current), 15000);
+        wsRetryCountRef.current += 1;
+        logDiagnostic(
+          'error',
+          'WebSocket Link',
+          `Failed to initialize WebSocket client: ${err?.message || 'Unknown network error'}. Retrying in ${(retryDelay / 1000).toFixed(1)}s...`,
+          err?.stack
+        );
+        wsReconnectTimeoutRef.current = setTimeout(() => {
+          if (isComponentMountedRef.current) {
+            connectWebSocket();
+          }
+        }, retryDelay);
+      }
+    };
+
+    connectWebSocketRef.current = connectWebSocket;
+
+    // Initial connection trigger
+    connectWebSocket();
+
+    return () => {
+      isComponentMountedRef.current = false;
+      if (wsReconnectTimeoutRef.current) {
+        clearTimeout(wsReconnectTimeoutRef.current);
+      }
+      if (wsInstanceRef.current) {
+        // Prevent trigger of onclose handler during unmount
+        wsInstanceRef.current.onclose = null;
+        wsInstanceRef.current.close();
+      }
+    };
+  }, []);
+
+  const triggerWebSocketManualReconnect = () => {
+    logDiagnostic('info', 'WebSocket Link', 'Manual WebSocket reconnect initiated by user in diagnostic console.');
+    if (wsInstanceRef.current) {
+      try {
+        wsInstanceRef.current.close(1000, 'User manual reconnect');
+      } catch (e) {
+        // Ignore
+      }
+    }
+    if (connectWebSocketRef.current) {
+      connectWebSocketRef.current();
+    }
+  };
+
+  const triggerWebSocketSimulatedFailure = () => {
+    logDiagnostic(
+      'error',
+      'WebSocket Link',
+      'Simulated WebSocket connection failure triggered for diagnostic verification (Code 1006). Initiating exponential backoff auto-reconnect...',
+      'Error: WebSocket connection closed before handshake completed (Simulated network dropout).'
+    );
+    if (wsInstanceRef.current) {
+      try {
+        wsInstanceRef.current.close(4000, 'Diagnostic simulated drop');
+      } catch (e) {
+        // Ignore
+      }
+    }
+  };
+
   // Characters change synchronization emitter
   useEffect(() => {
-    if (!user) return;
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const serializedList = characters.map(char =>
+      serializeCharacterForFirestore(char, INITIAL_CHARACTERS.find(ic => ic.id === char.id))
+    );
+    const snapshot = JSON.stringify(serializedList);
+    if (snapshot === lastSyncedCharsRef.current) return;
+
     const syncCharacters = async () => {
       try {
         setIsSyncing(true);
-        for (const char of characters) {
-          const { icon, ...serializableChar } = char as any;
-          await setDoc(doc(db, 'users', user.uid, 'characters', char.id), serializableChar);
+        for (const serializableChar of serializedList) {
+          await setDoc(doc(db, 'users', user.uid, 'characters', serializableChar.id), serializableChar);
         }
+        lastSyncedCharsRef.current = snapshot;
       } catch (err) {
         console.error("Failed to sync characters to Firestore", err);
         handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/characters`);
@@ -4825,14 +5175,18 @@ export default function App() {
 
   // Scripts change synchronization emitter
   useEffect(() => {
-    if (!user) return;
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const serializedScripts = scripts.map(scr => serializeScriptForFirestore(scr));
+    const snapshot = JSON.stringify(serializedScripts);
+    if (snapshot === lastSyncedScriptsRef.current) return;
+
     const syncScripts = async () => {
       try {
         setIsSyncing(true);
-        for (const scr of scripts) {
-          const { audioData, ...serializableScr } = scr as any;
-          await setDoc(doc(db, 'users', user.uid, 'scripts', scr.id), serializableScr);
+        for (const serializableScr of serializedScripts) {
+          await setDoc(doc(db, 'users', user.uid, 'scripts', serializableScr.id), serializableScr);
         }
+        lastSyncedScriptsRef.current = snapshot;
       } catch (err) {
         console.error("Failed to sync scripts to Firestore", err);
         handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/scripts`);
@@ -4848,7 +5202,10 @@ export default function App() {
 
   // Oracle Chat history change synchronization emitter
   useEffect(() => {
-    if (!user) return;
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const snapshot = JSON.stringify(intelMessages);
+    if (snapshot === lastSyncedChatRef.current) return;
+
     const syncChat = async () => {
       try {
         setIsSyncing(true);
@@ -4857,12 +5214,13 @@ export default function App() {
           const msgId = `msg-${i}`;
           await setDoc(doc(db, 'users', user.uid, 'chatHistory', msgId), {
             id: msgId,
-            role: msg.role,
-            content: msg.content,
-            timestamp: msg.timestamp,
+            role: msg.role === 'user' ? 'user' : 'assistant',
+            content: clampStr(msg.content, 65536) || '',
+            timestamp: clampStr(msg.timestamp, 128) || new Date().toLocaleTimeString(),
             createdAt: new Date().toISOString()
           });
         }
+        lastSyncedChatRef.current = snapshot;
       } catch (err) {
         console.error("Failed to sync chat history to Firestore", err);
         handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/chatHistory`);
@@ -4891,21 +5249,27 @@ export default function App() {
 
   // Active theme and trailer URL profile synchronization
   useEffect(() => {
-    if (!user) return;
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const safeTheme = clampStr(activeTheme, 128) || '';
+    const safeTrailer = sanitizeSafeUrl(trailerUrl) || '';
+    const snapshot = JSON.stringify({ activeTheme: safeTheme, trailerUrl: safeTrailer });
+    if (snapshot === lastSyncedProfileRef.current) return;
+
     const syncProfile = async () => {
       try {
-        const updateData: any = {
+        const updateData: Record<string, any> = {
           uid: user.uid,
-          email: user.email || '',
+          email: (user.email || '').slice(0, 256),
           lastActive: new Date().toISOString()
         };
-        if (activeTheme) {
-          updateData.activeTheme = activeTheme;
+        if (safeTheme) {
+          updateData.activeTheme = safeTheme;
         }
-        if (trailerUrl) {
-          updateData.trailerUrl = trailerUrl;
+        if (safeTrailer) {
+          updateData.trailerUrl = safeTrailer;
         }
         await setDoc(doc(db, 'users', user.uid), updateData, { merge: true });
+        lastSyncedProfileRef.current = snapshot;
       } catch (err) {
         console.error("Failed to sync profile settings to Firestore", err);
         handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
@@ -5532,9 +5896,69 @@ export default function App() {
   const [customBackgroundUrl, setCustomBackgroundUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
+  const [isGeneratingBRoll, setIsGeneratingBRoll] = useState(false);
+
+  const generateAIBRoll = async (customPrompt: string) => {
+    if (isGeneratingBRoll) return;
+    try {
+      setIsGeneratingBRoll(true);
+      const cleanPrompt = customPrompt.trim();
+      setNotification({ message: `Generating custom AI B-Roll via Gemini Omni Flash (30–90s)...`, type: 'info' });
+      logDiagnostic('info', 'B-Roll Generator', `Starting Gemini Omni Flash AI B-Roll generation...`);
+
+      const res = await fetch('/api/generate-broll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: cleanPrompt || undefined,
+          theme: activeTheme,
+          aspectRatio: '16:9',
+          resolution: '720p',
+          duration: '6s'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error || !data.videoId) {
+        throw new Error(data.error || `AI B-Roll request failed (HTTP ${res.status})`);
+      }
+
+      const maxAttempts = 105;
+      for (let i = 0; i < maxAttempts; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const statusRes = await fetch(`/api/check-animate-status?videoId=${encodeURIComponent(data.videoId)}&provider=omni`);
+        const statusData = await statusRes.json().catch(() => ({}));
+        if (!statusRes.ok) {
+          throw new Error(statusData.error || `B-Roll status check failed`);
+        }
+        if (statusData.status === 'completed' && statusData.videoUrl) {
+          const newClip: BRoll = {
+            id: data.videoId,
+            url: statusData.videoUrl,
+            label: data.label || (cleanPrompt ? `AI B-Roll: ${cleanPrompt.slice(0, 28)}` : `AI B-Roll: ${activeTheme.slice(0, 24)}`)
+          };
+          setBRolls(prev => [newClip, ...prev.filter(b => b.id !== newClip.id)].slice(0, 12));
+          setNotification({ message: `Custom AI B-Roll clip is ready!`, type: 'success' });
+          logDiagnostic('success', 'B-Roll Generator', `Generated AI B-Roll clip: "${newClip.label}"`);
+          return;
+        }
+        if (statusData.status === 'failed') {
+          throw new Error(statusData.error || 'AI B-Roll video generation failed.');
+        }
+      }
+      throw new Error('AI B-Roll generation timed out.');
+    } catch (err: any) {
+      console.error(err);
+      const errMsg = parseAIError(err);
+      setNotification({ message: `AI B-Roll failed: ${errMsg}`, type: 'error' });
+      logDiagnostic('error', 'B-Roll Generator', 'AI B-Roll generation failed.', errMsg);
+    } finally {
+      setIsGeneratingBRoll(false);
+    }
+  };
+
   const fetchBRolls = async () => {
     try {
-      logDiagnostic('info', 'B-Roll Generator', 'Initiating live fetch for synthetic cosmic B-Roll stream...');
+      logDiagnostic('info', 'B-Roll Generator', 'Checking B-Roll visual feed...');
       const response = await fetch('/api/generate-broll');
       if (!response.ok) {
         throw new Error(`HTTP status ${response.status} from B-Roll generator`);
@@ -5546,13 +5970,13 @@ export default function App() {
           if (exists) return prev;
           return [...prev, data].slice(-10); // Keep last 10
         });
-        logDiagnostic('success', 'B-Roll Generator', `Acquired new B-Roll segment: "${data.label || 'Cosmic Transmission'}"`);
+        logDiagnostic('success', 'B-Roll Generator', `Acquired B-Roll segment: "${data.label || 'Cosmic Transmission'}"`);
       } else {
         throw new Error("No URL returned in API payload");
       }
     } catch (err: any) {
-      console.warn("B-Roll API system is in standby or starting. Using beautiful local fallback gallery.", err);
-      logDiagnostic('error', 'B-Roll Generator', 'API call for B-Roll generation failed. Fallback loaded.', err.message || String(err));
+      console.warn("B-Roll API system is in standby or starting. Using local gallery.", err);
+      logDiagnostic('error', 'B-Roll Generator', 'API call for B-Roll feed failed.', err.message || String(err));
     }
   };
 
@@ -5968,158 +6392,174 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
     );
   };
 
-  const generateLipSync = async (charId: string) => {
+  const generateLipSync = async (charId: string, customPrompt?: string) => {
     try {
       const char = characters.find(c => c.id === charId);
       if (!char || !char.avatar) {
-        setNotification({ message: "Character avatar required for lip-sync.", type: 'error' });
+        setNotification({ message: "Character avatar required for AI lip-sync video.", type: 'error' });
         logDiagnostic('error', 'Lip-Sync Generator', "Direct sync request failed: avatar visual matrix is missing.");
         return;
       }
 
       setGeneratingLipSyncs(prev => ({ ...prev, [charId]: true }));
-      setNotification({ message: `Initiating neural lip-sync for ${char.name}...`, type: 'info' });
-      logDiagnostic('info', 'Lip-Sync & Dialogue Integration', `Contacting biometric Lip-Sync animation API for ${char.name}...`);
+      setNotification({ message: `Generating AI speaking video for ${char.name} via Gemini Omni Flash (30–90s)...`, type: 'info' });
+      logDiagnostic('info', 'Lip-Sync & Dialogue Integration', `Dispatching Gemini Omni Flash speaking video job for ${char.name}...`);
 
       const response = await fetch('/api/generate-council-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           characterId: charId,
+          characterName: char.name,
+          characterRole: char.role,
           imageUrl: char.avatar,
           text: char.manifesto || "The universe is a vast expanse of code and spirit, converging into a singular point of intelligence.",
-          syncSettings: char.syncSettings
+          customPrompt: customPrompt?.trim() || undefined,
+          syncSettings: char.syncSettings,
+          aspectRatio: "16:9",
+          resolution: "720p",
+          duration: "6s"
         })
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Lip-sync forge failed (${response.status})`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) {
+        throw new Error(data.error || `AI speaking video generation failed (${response.status})`);
       }
 
-      const data = await response.json();
-      if (data.error) throw new Error(data.error);
+      logDiagnostic('info', 'Lip-Sync & Dialogue Integration', `Registered Gemini Omni Flash speaking job (ID: ${data.videoId || 'unknown'}). Polling progress.`);
 
-      logDiagnostic('info', 'Lip-Sync & Dialogue Integration', `Successfully registered video forge task on remote server (Job reference: ${data.videoId || 'unknown'}). Initiating progress polling.`);
-
-      // Start polling for status
+      let attempts = 0;
+      const maxAttempts = 105; // ~5.25 minutes max
       const pollInterval = setInterval(async () => {
+        attempts++;
+        if (attempts > maxAttempts) {
+          clearInterval(pollInterval);
+          setGeneratingLipSyncs(prev => ({ ...prev, [charId]: false }));
+          setNotification({ message: `Speaking video generation for ${char.name} timed out. Please try again.`, type: 'error' });
+          return;
+        }
         try {
-          const statusRes = await fetch(`/api/check-video-status?videoId=${data.videoId}&provider=${data.provider}`);
-          
+          const provider = data.provider || 'omni';
+          const statusRes = await fetch(`/api/check-video-status?videoId=${encodeURIComponent(data.videoId || '')}&provider=${encodeURIComponent(provider)}`);
+          const statusData = await statusRes.json().catch(() => ({}));
+
           if (!statusRes.ok) {
-            const errorData = await statusRes.json();
-            throw new Error(errorData.error || "Neural status link failed");
+            throw new Error(statusData.error || "Video status check failed");
           }
 
-          const statusData = await statusRes.json();
-          
-          if (statusData.status === 'completed') {
+          if (statusData.status === 'completed' && statusData.videoUrl) {
             clearInterval(pollInterval);
             setCharacters(prev => prev.map(c => c.id === charId ? { ...c, lipSyncUrl: statusData.videoUrl } : c));
+            setBRolls(prev => [{ id: data.videoId || `lip-${Date.now()}`, url: statusData.videoUrl, label: `Council Speech: ${char.name}` }, ...prev.filter(b => b.url !== statusData.videoUrl)].slice(0, 12));
             setGeneratingLipSyncs(prev => ({ ...prev, [charId]: false }));
-            setNotification({ message: `${char.name}'s neural avatar has been synchronized.`, type: 'success' });
-            logDiagnostic('success', 'Lip-Sync & Dialogue Integration', `Successfully generated high-fidelity speaking sequence for character ${char.name}.`);
-          } else {
-            logDiagnostic('info', 'Lip-Sync & Dialogue Integration', `Polling job status for ${char.name}: current status is '${statusData.status || 'processing'}'`);
+            setNotification({ message: `${char.name}'s custom AI speaking video is ready!`, type: 'success' });
+            logDiagnostic('success', 'Lip-Sync & Dialogue Integration', `Generated AI speaking video for ${char.name}.`);
+          } else if (statusData.status === 'failed') {
+            clearInterval(pollInterval);
+            throw new Error(statusData.error || `AI speaking video generation failed for ${char.name}.`);
           }
         } catch (pollErr: any) {
           console.error("Polling failed", pollErr);
           clearInterval(pollInterval);
           setGeneratingLipSyncs(prev => ({ ...prev, [charId]: false }));
           const errMsg = parseAIError(pollErr);
-          setNotification({ message: `Lip-sync status failed: ${errMsg}`, type: 'error' });
-          logDiagnostic('error', 'Lip-Sync & Dialogue Integration', `Failed polling Lip-Sync status for ${char.name}.`, errMsg);
+          setNotification({ message: `Lip-sync video failed: ${errMsg}`, type: 'error' });
+          logDiagnostic('error', 'Lip-Sync & Dialogue Integration', `Failed polling AI speaking video for ${char.name}.`, errMsg);
         }
-      }, 5000);
+      }, 3000);
 
     } catch (err: any) {
       console.error(err);
       const errMsg = parseAIError(err);
       setNotification({ message: `Lip-sync initiation failed: ${errMsg}`, type: 'error' });
       setGeneratingLipSyncs(prev => ({ ...prev, [charId]: false }));
-      logDiagnostic('error', 'Lip-Sync & Dialogue Integration', `Failed to initiate Lip-Sync speaking sequence.`, errMsg);
+      logDiagnostic('error', 'Lip-Sync & Dialogue Integration', `Failed to initiate AI speaking video.`, errMsg);
     }
   };
 
   const generateAnimateVideo = async (charId: string, prompt?: string) => {
     const char = characters.find(c => c.id === charId);
     if (!char || !char.avatar) {
-      setNotification({ message: "Character avatar required for Veo animation.", type: 'error' });
-      logDiagnostic('error', 'Video Generator (Veo)', "Animation request failed: character avatar is missing.");
+      setNotification({ message: "Character avatar required for AI video animation.", type: 'error' });
+      logDiagnostic('error', 'Video Generator (Omni)', "Animation request failed: character avatar is missing.");
       return;
     }
 
     try {
       setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: true }));
-      setNotification({ message: `Initiating Google Veo cinematic animation for ${char.name}...`, type: 'info' });
-      logDiagnostic('info', 'Video Generator (Veo)', `Contacting Google Veo API to animate ${char.name} image visual with panning motions...`);
+      setNotification({ message: `Generating custom AI video for ${char.name} via Gemini Omni Flash (30–90s)...`, type: 'info' });
+      logDiagnostic('info', 'Video Generator (Omni)', `Dispatching Gemini Omni Flash animation job for ${char.name}...`);
 
-      // If they use standard prompt, make it highly cinematic
-      const finalPrompt = prompt || `A cinematic panning camera motion, breathing and moving subtly, of ${char.name}, highly detailed digital art, science fiction elements.`;
+      const finalPrompt = (prompt && prompt.trim()) || `A cinematic sweeping camera shot animating ${char.name} (${char.role}), breathing and moving naturally in dramatic volumetric cosmic lighting, ultra-detailed science fiction film style.`;
 
       const response = await fetch('/api/animate-image-to-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           imageUrl: char.avatar,
+          characterName: char.name,
           prompt: finalPrompt,
           aspectRatio: "16:9",
-          resolution: "720p"
+          resolution: "720p",
+          duration: "6s"
         })
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Veo animation forge failed (${response.status})`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data.error) {
+        throw new Error(data.error || `AI video animation failed (${response.status})`);
       }
 
-      const data = await response.json();
-      if (data.error) throw new Error(data.error);
+      logDiagnostic('info', 'Video Generator (Omni)', `Animation task registered (Job ID: ${data.videoId || 'unknown'}). Polling progress.`);
 
-      logDiagnostic('info', 'Video Generator (Veo)', `Animate task registered (Job ID: ${data.operationName || data.videoId || 'unknown'}). Entering tracking loops.`);
-
-      // Start polling for status
+      let attempts = 0;
+      const maxAttempts = 105; // ~5.25 minutes max
       const pollInterval = setInterval(async () => {
+        attempts++;
+        if (attempts > maxAttempts) {
+          clearInterval(pollInterval);
+          setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: false }));
+          setNotification({ message: `AI video generation for ${char.name} timed out. Please try again.`, type: 'error' });
+          return;
+        }
         try {
-          const queryParams = data.operationName 
-            ? `operationName=${encodeURIComponent(data.operationName)}&provider=veo`
-            : `videoId=${data.videoId}&provider=simulated_veo`;
-          
+          const provider = data.provider || 'omni';
+          const queryParams = `videoId=${encodeURIComponent(data.videoId || '')}&provider=${encodeURIComponent(provider)}`;
           const statusRes = await fetch(`/api/check-animate-status?${queryParams}`);
-          
+          const statusData = await statusRes.json().catch(() => ({}));
+
           if (!statusRes.ok) {
-            const errorData = await statusRes.json();
-            throw new Error(errorData.error || "Veo status link failed");
+            throw new Error(statusData.error || "Video status check failed");
           }
 
-          const statusData = await statusRes.json();
-          
-          if (statusData.status === 'completed') {
+          if (statusData.status === 'completed' && statusData.videoUrl) {
             clearInterval(pollInterval);
             setCharacters(prev => prev.map(c => c.id === charId ? { ...c, animatedVideoUrl: statusData.videoUrl } : c));
+            setBRolls(prev => [{ id: data.videoId || `anim-${Date.now()}`, url: statusData.videoUrl, label: `Council Clip: ${char.name}` }, ...prev.filter(b => b.url !== statusData.videoUrl)].slice(0, 12));
             setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: false }));
-            setNotification({ message: `${char.name} has been animated into a breathtaking video!`, type: 'success' });
-            logDiagnostic('success', 'Video Generator (Veo)', `Cinematic camera animation loop rendered for ${char.name} successfully.`);
-          } else {
-            logDiagnostic('info', 'Video Generator (Veo)', `Veo progress update for ${char.name}: ${statusData.status || 'rendering'}...`);
+            setNotification({ message: `${char.name}'s custom AI video is ready!`, type: 'success' });
+            logDiagnostic('success', 'Video Generator (Omni)', `AI cinematic video rendered for ${char.name} successfully.`);
+          } else if (statusData.status === 'failed') {
+            clearInterval(pollInterval);
+            throw new Error(statusData.error || `AI video animation failed for ${char.name}.`);
           }
         } catch (pollErr: any) {
           console.error("Polling failed", pollErr);
           clearInterval(pollInterval);
           setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: false }));
           const errMsg = parseAIError(pollErr);
-          setNotification({ message: `Veo status failed: ${errMsg}`, type: 'error' });
-          logDiagnostic('error', 'Video Generator (Veo)', `Status poll failed for character ${char.name}.`, errMsg);
+          setNotification({ message: `AI video failed: ${errMsg}`, type: 'error' });
+          logDiagnostic('error', 'Video Generator (Omni)', `Status poll failed for character ${char.name}.`, errMsg);
         }
-      }, 5000);
+      }, 3000);
 
     } catch (err: any) {
       console.error(err);
       const errMsg = parseAIError(err);
-      setNotification({ message: `Veo initiation failed: ${errMsg}`, type: 'error' });
+      setNotification({ message: `AI video initiation failed: ${errMsg}`, type: 'error' });
       setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: false }));
-      logDiagnostic('error', 'Video Generator (Veo)', `Failed to compile Veo camera animation for ${char.name}.`, errMsg);
+      logDiagnostic('error', 'Video Generator (Omni)', `Failed to start AI video animation for ${char.name}.`, errMsg);
     }
   };
 
@@ -6311,6 +6751,46 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
     }
   };
 
+  const awaitOmniTrailerVideo = async (promptText: string, onProgress?: (pct: number, msg: string) => void): Promise<string> => {
+    onProgress?.(10, "DISPATCHING PROMPT TO GEMINI OMNI FLASH VIDEO ENGINE...");
+    const startRes = await fetch('/api/generate-trailer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        theme: activeTheme,
+        prompt: promptText,
+        aspectRatio: '16:9',
+        resolution: '720p',
+        duration: '8s'
+      })
+    });
+    const startData = await startRes.json().catch(() => ({}));
+    if (!startRes.ok || startData.error || !startData.videoId) {
+      throw new Error(startData.error || `AI trailer generation failed (HTTP ${startRes.status})`);
+    }
+
+    const maxAttempts = 105;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const pct = Math.min(95, 15 + Math.round((attempt / 30) * 80));
+      onProgress?.(pct, `RENDERING AI CINEMATIC VIDEO (${attempt * 3}s)...`);
+
+      const statusRes = await fetch(`/api/check-animate-status?videoId=${encodeURIComponent(startData.videoId)}&provider=omni`);
+      const statusData = await statusRes.json().catch(() => ({}));
+      if (!statusRes.ok) {
+        throw new Error(statusData.error || `Trailer status check failed (HTTP ${statusRes.status})`);
+      }
+      if (statusData.status === 'completed' && statusData.videoUrl) {
+        onProgress?.(100, "AI CINEMATIC TRAILER READY.");
+        return statusData.videoUrl;
+      }
+      if (statusData.status === 'failed') {
+        throw new Error(statusData.error || "Gemini Omni trailer generation failed.");
+      }
+    }
+    throw new Error("AI trailer generation timed out. Please try again.");
+  };
+
   const playTrailer = async () => {
     if (!isNeuralLinkActive) {
       setNotification({ message: "Neural transmission has interrupted. Source link is expired", type: 'error' });
@@ -6320,61 +6800,48 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
       setIsTrailerLoading(true);
       setShowTrailer(true);
       setTrailerError(false);
-      setSignalStrength(0);
+      setSignalStrength(5);
       setIsEmulatedFeed(false);
       setEmulatedProgress(0);
-      setTrailerProgressMessage("SYNCHRONIZING COSMIC ARCHIVES...");
-      
-      let fetchedUrl = "";
-      try {
-        const response = await fetch('/api/generate-trailer');
-        if (response.ok) {
-          const data = await response.json();
-          fetchedUrl = data.videoUrl;
+      setTrailerProgressMessage("CHECKING GENERATED AI VIDEO ARCHIVES...");
+
+      // Gather real AI-generated videos from this session first
+      const sessionGeneratedUrls = [
+        ...bRolls.filter(b => b.url && b.url.startsWith('/api/generated-video/')).map(b => b.url),
+        ...characters.map(c => c.animatedVideoUrl).filter((u): u is string => !!u && u.startsWith('/api/generated-video/')),
+        ...characters.map(c => c.lipSyncUrl).filter((u): u is string => !!u && u.startsWith('/api/generated-video/'))
+      ];
+      const uniqueSessionUrls = Array.from(new Set(sessionGeneratedUrls));
+
+      let fetchedUrl: string | null = null;
+      if (uniqueSessionUrls.length > 0) {
+        fetchedUrl = uniqueSessionUrls[0];
+        setSignalStrength(100);
+      } else {
+        // Check if server has a recently generated AI video; otherwise generate a real AI trailer for the active theme
+        const existingRes = await fetch('/api/generate-trailer').catch(() => null);
+        const existingData = existingRes && existingRes.ok ? await existingRes.json().catch(() => ({})) : {};
+        if (existingData?.videoUrl) {
+          fetchedUrl = existingData.videoUrl;
+          setSignalStrength(100);
+        } else {
+          const trailerPrompt = `Epic sci-fi cinema trailer for the Intergalactic Council exploring "${activeTheme}". Sweeping orbital starships, glowing nebulae, dramatic volumetric lighting, 8k cinematic film.`;
+          fetchedUrl = await awaitOmniTrailerVideo(trailerPrompt, (pct, msg) => {
+            setSignalStrength(pct);
+            setTrailerProgressMessage(msg);
+          });
+          setBRolls(prev => [{ id: `trailer-${Date.now()}`, url: fetchedUrl!, label: `AI Trailer: ${activeTheme.slice(0, 28)}` }, ...prev].slice(0, 12));
         }
-      } catch (e) {
-        console.warn("API generate-trailer fetch failed, using local seed stream.", e);
       }
 
-      const defaultTrailers = [
-        "https://media.w3.org/2010/05/sintel/trailer.mp4",
-        "https://vjs.zencdn.net/v/oceans.mp4",
-        "https://media.w3.org/2010/05/bunny/trailer.mp4",
-        "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-        "https://www.w3schools.com/html/movie.mp4"
-      ];
-
-      const customGeneratedUrls = bRolls
-        .filter(b => b.url && b.url !== 'cosmic_fallback' && (b.id.startsWith('lab') || b.id.includes('custom') || b.id.includes('media_lab')))
-        .map(b => b.url);
-
-      const baseUrls = [
-        ...customGeneratedUrls,
-        ...(fetchedUrl ? [fetchedUrl] : []),
-        ...defaultTrailers
-      ];
-
-      const urlList = baseUrls.map(u => {
-        if (u && u.startsWith('http') && !u.includes('/api/')) {
-          return `/api/proxy-video?url=${encodeURIComponent(u)}`;
-        }
-        return u;
-      });
-
+      const urlList = Array.from(new Set([fetchedUrl, ...uniqueSessionUrls].filter(Boolean) as string[]));
       setTrailerUrls(urlList);
       setCurrentTrailerIndex(0);
-      
-      // Simulate "Neural Transmission" signal acquisition
-      for (let i = 0; i <= 100; i += 5) {
-        setSignalStrength(i);
-        await new Promise(r => setTimeout(r, 20));
-      }
-      
       setTrailerUrl(urlList[0]);
     } catch (err: any) {
       console.error(err);
       setTrailerError(true);
-      setNotification({ message: `Trailer transmission link failed: ${parseAIError(err)}`, type: 'error' });
+      setNotification({ message: `AI Trailer generation failed: ${parseAIError(err)}`, type: 'error' });
     } finally {
       setIsTrailerLoading(false);
     }
@@ -6415,21 +6882,12 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
       setAssemblyPipelineError(null);
       setTrailerError(false);
 
-      // Run diagnostic verification utility
-      const audioVerification = verifyScriptAudioDiagnostics();
+      verifyScriptAudioDiagnostics();
 
-      // Check if components require auto-synchronization
       const unsyncedScripts = scripts.filter(s => s.status !== 'completed' || !s.content);
       const unsyncedAudio = scripts.filter(s => !s.audioData || s.audioData.length < 10);
-      const unsyncedBRolls = scripts.filter(s => !s.bRollUrl || s.bRollUrl === 'cosmic_fallback');
-      const unsyncedLipSyncs = characters.filter(c => !c.lipSyncUrl);
-      const unsyncedVideos = characters.filter(c => !c.animatedVideoUrl || c.animatedVideoUrl === 'cosmic_fallback');
 
-      if (unsyncedScripts.length > 0 || unsyncedAudio.length > 0 || unsyncedBRolls.length > 0 || unsyncedLipSyncs.length > 0 || unsyncedVideos.length > 0) {
-        logDiagnostic('info', 'Cinematic Compositor', 'Initiating live auto-synchronization for pending pipeline chapters...');
-      }
-      
-      // 1. Auto-Synchronize Scriptforge API if scripts are not completely generated
+      // 1. Auto-Synchronize Scriptforge if scripts are not completely generated
       if (unsyncedScripts.length > 0) {
         logDiagnostic('info', 'Script Forge Sync', `Auto-aligning outstanding scripts for ${unsyncedScripts.length} chapters...`);
         const activeTopic = activeTheme || "the quantum singularity";
@@ -6437,15 +6895,12 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
         await new Promise(r => setTimeout(r, 400));
       }
 
-      // 2. Auto-Synchronize Speech Synthesis Engine in background gracefully without halting assembly pipeline
+      // 2. Background TTS sync for missing audio
       if (unsyncedAudio.length > 0) {
-        logDiagnostic('info', 'Speech Synthesis Sync', `Dispatching non-blocking background vocal audio synthesis for ${unsyncedAudio.length} chapters: ${unsyncedAudio.map(a => `"${a.title}"`).join(', ')}...`);
-        
-        // Asynchronously request TTS without halting the master timeline assembly
+        logDiagnostic('info', 'Speech Synthesis Sync', `Dispatching non-blocking background vocal audio synthesis for ${unsyncedAudio.length} chapters...`);
         Promise.all(unsyncedAudio.map(async (s) => {
           try {
             const sText = s.content || "Deploying automated timeline sequence across cosmic space.";
-            logDiagnostic('info', 'Speech Synthesis Sync', `[Background TTS] Synthesizing audio buffer for chapter "${s.title}" (ID: ${s.id})...`);
             const response = await fetch('/api/text-to-speech', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -6460,7 +6915,6 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                   audioMimeType: data.mimeType || 'audio/mp3',
                   status: 'completed'
                 } : item));
-                logDiagnostic('success', 'Speech Synthesis Sync', `[Background TTS] Audio buffer successfully generated and linked for chapter "${s.title}".`);
               }
             }
           } catch (e) {
@@ -6469,128 +6923,57 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
         })).catch(e => console.warn("Background audio sync encountered non-fatal error:", e));
       }
 
-      // 3. Auto-assign fallback working URLs for B-Roll, Lip-Sync, and AnimVideos if they remain missing
-      // or are set to 'cosmic_fallback'
-      let updatedCharactersNeeded = false;
-      const defaultBrollOptions = [
-        "https://vjs.zencdn.net/v/oceans.mp4",
-        "https://media.w3.org/2010/05/sintel/trailer.mp4",
-        "https://media.w3.org/2010/05/bunny/trailer.mp4",
-        "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-        "https://www.w3schools.com/html/mov_bbb.mp4",
-        "https://www.w3schools.com/html/movie.mp4"
-      ];
+      logDiagnostic('info', 'Cinematic Compositor', 'Generating real AI cinematic montage via Gemini Omni Flash...');
 
-      setScripts(prev => prev.map((s, idx) => {
-        if (!s.bRollUrl || s.bRollUrl === 'cosmic_fallback') {
-          return {
-            ...s,
-            bRollUrl: defaultBrollOptions[idx % defaultBrollOptions.length],
-            bRollLabel: s.bRollLabel || "Synchronized Cosmic B-Roll"
-          };
-        }
-        return s;
-      }));
-
-      setCharacters(prev => prev.map((c, idx) => {
-        let updated = { ...c };
-        if (!c.lipSyncUrl) {
-          updated.lipSyncUrl = defaultBrollOptions[(idx + 1) % defaultBrollOptions.length];
-          updatedCharactersNeeded = true;
-        }
-        if (!c.animatedVideoUrl || c.animatedVideoUrl === 'cosmic_fallback') {
-          updated.animatedVideoUrl = defaultBrollOptions[(idx + 2) % defaultBrollOptions.length];
-          updatedCharactersNeeded = true;
-        }
-        return updated;
-      }));
-
-      if (updatedCharactersNeeded) {
-        await new Promise(r => setTimeout(r, 300));
-      }
-
-      logDiagnostic('info', 'Cinematic Compositor', 'Initializing high-fidelity neural montage sequence...');
-      
-      // Immediately open the overlay modal so the user gets instant feedback!
+      // Immediately open the overlay modal with live progress
       setShowTrailer(true);
       setIsTrailerLoading(true);
       setTrailerError(false);
       setSignalStrength(5);
       setIsEmulatedFeed(false);
       setEmulatedProgress(0);
-      
-      setTrailerProgressMessage("INITIALIZING NEURAL MONTAGE SEQUENCE...");
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      setSignalStrength(25);
-      setTrailerProgressMessage("SYNCING COUNCIL BIOMETRICS WITH SYNTHESIZED AUDIO...");
-      logDiagnostic('info', 'Cinematic Compositor', 'Syncing active voice-synthesis tracks to council biometrics...');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      setSignalStrength(55);
-      setTrailerProgressMessage("RENDERING INTERGALACTIC COUNCIL CHAMBERS...");
-      logDiagnostic('info', 'Cinematic Compositor', 'Spawning deep-field ambient cosmic coordinates and council background images...');
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      const activeFX = soundEffects.filter(s => s.isActive && s.type !== 'music').length;
-      const selectedMusic = soundEffects.find(s => s.isActive && s.type === 'music');
-      const audioStatus = selectedMusic 
-        ? `Mastering: '${selectedMusic.label}' with ${activeFX} atmosphere layers...` 
-        : `Baking ${activeFX} active atmospheric audio layers...`;
-      
-      setSignalStrength(80);
-      setTrailerProgressMessage(audioStatus.toUpperCase());
-      logDiagnostic('info', 'Cinematic Compositor', `Synthesizing audio: ${audioStatus}`);
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      setSignalStrength(95);
-      setTrailerProgressMessage("ACQUIRING ENCRYPTED VIDEO BROADCAST CHANNELS...");
-      logDiagnostic('info', 'Cinematic Compositor', 'Contacting video delivery API to finalize multiplex stream...');
-      
-      let fetchedUrl = "";
-      try {
-        const response = await fetch('/api/generate-trailer');
-        if (response.ok) {
-          const data = await response.json();
-          fetchedUrl = data.videoUrl;
-        }
-      } catch (e) {
-        console.warn("API generate-trailer fetch failed, using local seed stream.", e);
-      }
 
-      const defaultTrailers = [
-        "https://media.w3.org/2010/05/sintel/trailer.mp4",
-        "https://vjs.zencdn.net/v/oceans.mp4",
-        "https://media.w3.org/2010/05/bunny/trailer.mp4",
-        "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-        "https://www.w3schools.com/html/movie.mp4"
-      ];
+      const scriptExcerpt = scripts
+        .map(s => s.content)
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 220);
 
-      const rawUrlList = fetchedUrl ? [fetchedUrl, ...defaultTrailers] : defaultTrailers;
-      const urlList = rawUrlList.map(u => {
-        if (u && u.startsWith('http') && !u.includes('/api/')) {
-          return `/api/proxy-video?url=${encodeURIComponent(u)}`;
-        }
-        return u;
+      const montagePrompt = `Epic sci-fi cinematic trailer and visual montage for the Intergalactic Council theme: "${activeTheme}".${scriptExcerpt ? ` Inspired by narrative: ${scriptExcerpt}` : ''} Sweeping deep-space camera, illuminated cosmic council chambers, volumetric golden and violet nebulae, ultra-detailed 8k science fiction cinematography.`;
+
+      const generatedUrl = await awaitOmniTrailerVideo(montagePrompt, (pct, msg) => {
+        setSignalStrength(pct);
+        setTrailerProgressMessage(msg);
       });
+
+      // Link the newly generated AI video into B-Rolls and any script chapters lacking a real AI B-Roll
+      setBRolls(prev => [{ id: `montage-${Date.now()}`, url: generatedUrl, label: `AI Montage: ${activeTheme.slice(0, 26)}` }, ...prev].slice(0, 12));
+      setScripts(prev => prev.map(s => (!s.bRollUrl || s.bRollUrl === 'cosmic_fallback')
+        ? { ...s, bRollUrl: generatedUrl, bRollLabel: `AI Montage: ${activeTheme.slice(0, 26)}` }
+        : s
+      ));
+
+      const sessionGeneratedUrls = [
+        generatedUrl,
+        ...bRolls.filter(b => b.url && b.url.startsWith('/api/generated-video/')).map(b => b.url),
+        ...characters.map(c => c.animatedVideoUrl).filter((u): u is string => !!u && u.startsWith('/api/generated-video/'))
+      ];
+      const urlList = Array.from(new Set(sessionGeneratedUrls));
+
       setTrailerUrls(urlList);
       setCurrentTrailerIndex(0);
-      
-      setSignalStrength(100);
-      setTrailerProgressMessage("ASSEMBLING HIGH-FIDELITY CINEMA BLOCKS...");
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
       setTrailerUrl(urlList[0]);
-      setIsTrailerLoading(false); // Hide the loader and start showing the video!
-      
-      setNotification({ message: "Cinematic montage exported and ready for broadcast.", type: 'success' });
-      logDiagnostic('success', 'Cinematic Compositor', 'Master cinematic broadcast stream assembled and initialized.');
+      setIsTrailerLoading(false);
+
+      setNotification({ message: "Custom AI cinematic montage generated and ready to watch!", type: 'success' });
+      logDiagnostic('success', 'Cinematic Compositor', 'Master AI cinematic video rendered via Gemini Omni Flash.');
     } catch (err: any) {
       console.error(err);
       setTrailerError(true);
+      setIsTrailerLoading(false);
       const errMsg = parseAIError(err);
-      setNotification({ message: `Video synthesis failed: ${errMsg}`, type: 'error' });
-      logDiagnostic('error', 'Cinematic Compositor', 'Video multiplex assembly failed.', errMsg);
+      setNotification({ message: `AI Cinematic Export failed: ${errMsg}`, type: 'error' });
+      logDiagnostic('error', 'Cinematic Compositor', 'AI video export failed.', errMsg);
     } finally {
       setIsExporting(false);
     }
@@ -6601,12 +6984,7 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
   const currentCharTheme = currentManifestoChar ? (CHARACTER_THEMES[currentManifestoChar.id] || CHARACTER_THEMES.lion) : CHARACTER_THEMES.lion;
 
   return (
-    <SelfHealingErrorBoundary onAutoHeal={handleAutoHealed}>
-      {triggerRenderCrash && (
-        (() => {
-          throw new Error("Simulated Temporal Synapse Collision (Stack Error 0x8F92) - Controlled Injection");
-        })()
-      )}
+    <SelfHealingErrorBoundary onAutoHeal={handleAutoHealed} simulatedError={simulatedCrashError}>
       <div className="flex flex-col lg:flex-row h-screen bg-[#02020a] overflow-hidden relative">
       <NeuralDataStream />
       {/* Background Visuals */}
@@ -7403,6 +7781,8 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                   onRefresh={fetchBRolls} 
                   onSelectBRoll={handleSelectBRoll}
                   selectingForSection={selectingBRollForSection}
+                  onGenerateAIBRoll={generateAIBRoll}
+                  isGeneratingBRoll={isGeneratingBRoll}
                 />
 
                 {/* Triumvirate Resolution Matrix (Quantum Decision Crucible) */}
@@ -8546,6 +8926,85 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                             </div>
                           )}
 
+                          {/* WebSocket Link Telemetry & Health Monitor */}
+                          <div className="glass-panel p-5 border-cyan-500/20 bg-cyan-950/[0.08] space-y-4 rounded-2xl relative overflow-hidden">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-cyan-500/10 pb-3">
+                              <div className="flex items-center gap-3">
+                                <div className={`p-2.5 rounded-xl border ${
+                                  wsConnectionStatus === 'connected' 
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' 
+                                    : wsConnectionStatus === 'connecting'
+                                    ? 'bg-sky-500/15 border-sky-500/30 text-sky-400'
+                                    : wsConnectionStatus === 'reconnecting'
+                                    ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+                                    : 'bg-red-500/15 border-red-500/30 text-red-400'
+                                }`}>
+                                  <Radio className={`w-5 h-5 ${wsConnectionStatus === 'connected' ? 'animate-pulse' : ''}`} />
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <h4 className="text-sm font-bold text-white font-display">WebSocket Link Telemetry</h4>
+                                    <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider ${
+                                      wsConnectionStatus === 'connected' 
+                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+                                        : wsConnectionStatus === 'connecting'
+                                        ? 'bg-sky-500/10 border-sky-500/30 text-sky-400 animate-pulse'
+                                        : wsConnectionStatus === 'reconnecting'
+                                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-400 animate-pulse'
+                                        : 'bg-red-500/10 border-red-500/30 text-red-400'
+                                    }`}>
+                                      ● {wsConnectionStatus}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-starlight/50 font-mono mt-0.5">
+                                    Target: <span className="text-cyan-300">/ws/stream</span> &bull; Retries: <span className="text-amber-400 font-bold">{wsRetryCountRef.current}</span> &bull; Protocol: <span className="text-starlight/70">WSS/WS Upgraded</span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 self-start sm:self-auto">
+                                <button
+                                  type="button"
+                                  onClick={triggerWebSocketManualReconnect}
+                                  className="px-3 py-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 hover:text-white rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                >
+                                  <RefreshCcw className="w-3 h-3" />
+                                  <span>Force Reconnect</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDiagnosticLogFilter('WebSocket Link')}
+                                  className={`px-3 py-1.5 border rounded-lg text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                                    diagnosticLogFilter === 'WebSocket Link'
+                                      ? 'bg-cyan-500 text-black border-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.4)]'
+                                      : 'bg-white/5 border-white/10 text-starlight/70 hover:bg-white/10 hover:text-white'
+                                  }`}
+                                >
+                                  <span>View WS Logs</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-[11px]">
+                              <div className="bg-black/40 border border-white/5 p-2.5 rounded-xl">
+                                <span className="text-starlight/40 text-[9px] uppercase block">Heartbeat Link</span>
+                                <span className="text-emerald-400 font-bold">15s Keepalive</span>
+                              </div>
+                              <div className="bg-black/40 border border-white/5 p-2.5 rounded-xl">
+                                <span className="text-starlight/40 text-[9px] uppercase block">Backoff Algorithm</span>
+                                <span className="text-purple-300 font-bold">Exponential (1.5x)</span>
+                              </div>
+                              <div className="bg-black/40 border border-white/5 p-2.5 rounded-xl">
+                                <span className="text-starlight/40 text-[9px] uppercase block">Max Backoff Delay</span>
+                                <span className="text-amber-400 font-bold">15.0s Cap</span>
+                              </div>
+                              <div className="bg-black/40 border border-white/5 p-2.5 rounded-xl">
+                                <span className="text-starlight/40 text-[9px] uppercase block">Diagnostic Category</span>
+                                <span className="text-cyan-400 font-bold">WebSocket Link</span>
+                              </div>
+                            </div>
+                          </div>
+
                           {/* Step Metrics Monitor Table */}
                           <div className="glass-panel p-6 border-white/5 space-y-4 rounded-2xl">
                             <h4 className="text-xs font-mono font-bold uppercase text-white/70 tracking-wider">Active Handshake Matrices Matrix</h4>
@@ -8604,18 +9063,35 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                             </div>
                             
                             <p className="text-xs text-starlight/50 leading-relaxed">
-                              Manually trigger simulated client-side API failures on this console to instantly test the diagnostic warning overlays and check your system tolerance.
+                              Manually trigger simulated client-side API failures and WebSocket link disruptions to test diagnostic warning overlays, link recovery, and category filtering.
                             </p>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1">
+                              <button 
+                                onClick={triggerWebSocketManualReconnect}
+                                className="bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer flex flex-col items-center justify-center text-center gap-1"
+                              >
+                                <Radio className="w-3.5 h-3.5" />
+                                <span>TEST WS RECONNECT</span>
+                              </button>
+
+                              <button 
+                                onClick={triggerWebSocketSimulatedFailure}
+                                className="bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer flex flex-col items-center justify-center text-center gap-1"
+                              >
+                                <AlertOctagon className="w-3.5 h-3.5 text-amber-400" />
+                                <span>MOCK WS LINK FAIL</span>
+                              </button>
+
                               <button 
                                 onClick={() => {
                                   logDiagnostic('error', 'B-Roll Generator', 'Failed to retrieve real-time B-Roll video feed from API.', 'HTTP Request failed with status 503 SERVICE UNAVAILABLE. sector 9 cluster failed cache validation.');
                                   setNotification({ message: "Simulated B-Roll API failure triggered.", type: 'error' });
                                 }}
-                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 p-3 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer"
+                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer flex flex-col items-center justify-center text-center gap-1"
                               >
-                                MOCK B-ROLL FAIL
+                                <Bug className="w-3.5 h-3.5" />
+                                <span>MOCK B-ROLL FAIL</span>
                               </button>
 
                               <button 
@@ -8623,28 +9099,20 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                                   logDiagnostic('error', 'Lip-Sync Generator', 'Lip-sync forge API failure: neural response buffer overrun.', 'Error: Server terminated TCP connection abruptly while synthesizing voice metrics (Socket Error 0xC00020).');
                                   setNotification({ message: "Simulated Lip-Sync API failure triggered.", type: 'error' });
                                 }}
-                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 p-3 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer"
+                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer flex flex-col items-center justify-center text-center gap-1"
                               >
-                                MOCK LIP-SYNC FAIL
-                              </button>
-
-                              <button 
-                                onClick={() => {
-                                  logDiagnostic('error', 'Video Generator (Veo)', 'Veo initiation failed: Prompt rejected by safety filter protocols.', 'Model rejected input seed 43818. Reason: Safety classification triggered for cosmic sequence directive.');
-                                  setNotification({ message: "Simulated Video generator failure triggered.", type: 'error' });
-                                }}
-                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 p-3 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer"
-                              >
-                                MOCK VIDEO GEN FAIL
+                                <Zap className="w-3.5 h-3.5" />
+                                <span>MOCK LIP-SYNC FAIL</span>
                               </button>
 
                               <button 
                                 onClick={() => {
                                   logDiagnostic('error', 'Cinematic Compositor', 'Assembly Pipeline Error: Dedicated step syncope detected.', 'Assembly Pipeline Error: Outstanding step failed: [Script Forge Synthesis, Cosmic B-Roll Alignment]');
                                 }}
-                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/15 text-pink-400 p-3 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer col-span-1 sm:col-span-2 md:col-span-1"
+                                className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/15 text-pink-400 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 cursor-pointer flex flex-col items-center justify-center text-center gap-1"
                               >
-                                MOCK ASSEMBLY FAIL
+                                <AlertOctagon className="w-3.5 h-3.5" />
+                                <span>MOCK ASSEMBLY FAIL</span>
                               </button>
 
                               <button 
@@ -8653,57 +9121,137 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                                   setLipSyncError(null);
                                   setVideoError(null);
                                   logDiagnostic('success', 'Health Check', 'Simulated automated diagnostics calibration run completed successfully.');
+                                  logDiagnostic('success', 'WebSocket Link', 'WebSocket telemetry health check OK. Link status nominal.');
                                   logDiagnostic('success', 'B-Roll Generator', 'B-Roll cache verified. Healthy state restored.');
                                   logDiagnostic('success', 'Lip-Sync & Dialogue Integration', 'Biometrics verified. Expression mappings clear.');
-                                  logDiagnostic('success', 'Video Generator (Veo)', 'Veo node ping responsive. Latency 12ms.');
                                   setNotification({ message: "System self-healing script completed. All errors cleared!", type: 'success' });
                                 }}
-                                className="bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 flex items-center justify-center gap-1 cursor-pointer"
+                                className="bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-400 p-2.5 rounded-xl text-[10px] font-mono font-bold transition-all hover:scale-105 flex flex-col items-center justify-center text-center gap-1 cursor-pointer"
                               >
-                                <RefreshCcw className="w-3.5 h-3.5 animate-spin mr-1" /> SELF-HEAL CODE
+                                <RefreshCcw className="w-3.5 h-3.5 animate-spin" />
+                                <span>SELF-HEAL CODE</span>
                               </button>
                             </div>
                           </div>
 
                           {/* Diagnostics rolling terminal output logs */}
                           <div className="glass-panel p-5 bg-[#030309] border-white/5 space-y-3 flex flex-col rounded-2xl">
-                            <div className="flex items-center justify-between border-b border-white/5 pb-2">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-3">
                               <div className="flex items-center gap-2">
                                 <Terminal className="w-4 h-4 text-emerald-400" />
-                                <span className="text-xs font-mono font-bold uppercase text-white tracking-wide">Live Diagnostics Terminal stream</span>
+                                <span className="text-xs font-mono font-bold uppercase text-white tracking-wide">Live Diagnostics Terminal Stream</span>
                               </div>
-                              <button 
-                                onClick={() => {
-                                  setDiagnosticLogs([]);
-                                  logDiagnostic('info', 'Console Stream', 'Diagnostic log buffers cleared.');
-                                }}
-                                className="text-[10px] font-mono text-starlight/30 hover:text-red-400 hover:underline flex items-center gap-1 transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5 mr-1" /> CLEAR BUFFER
-                              </button>
+
+                              {/* Category Filter Controls */}
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setDiagnosticLogFilter('ALL')}
+                                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                                    diagnosticLogFilter === 'ALL'
+                                      ? 'bg-white/20 text-white font-bold'
+                                      : 'bg-white/5 text-starlight/50 hover:text-white'
+                                  }`}
+                                >
+                                  ALL ({diagnosticLogs.length})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDiagnosticLogFilter('WebSocket Link')}
+                                  className={`px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all cursor-pointer ${
+                                    diagnosticLogFilter === 'WebSocket Link'
+                                      ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 font-bold shadow-[0_0_10px_rgba(6,182,212,0.2)]'
+                                      : 'bg-cyan-500/5 text-cyan-400/70 hover:text-cyan-300'
+                                  }`}
+                                >
+                                  <Radio className="w-2.5 h-2.5" />
+                                  <span>WebSocket Link ({diagnosticLogs.filter(l => l.module === 'WebSocket Link').length})</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDiagnosticLogFilter('PIPELINE')}
+                                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                                    diagnosticLogFilter === 'PIPELINE'
+                                      ? 'bg-purple-500/20 border border-purple-500/40 text-purple-300 font-bold'
+                                      : 'bg-white/5 text-starlight/50 hover:text-white'
+                                  }`}
+                                >
+                                  Pipeline
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDiagnosticLogFilter('ERRORS')}
+                                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                                    diagnosticLogFilter === 'ERRORS'
+                                      ? 'bg-red-500/20 border border-red-500/40 text-red-300 font-bold'
+                                      : 'bg-white/5 text-starlight/50 hover:text-white'
+                                  }`}
+                                >
+                                  Errors ({diagnosticLogs.filter(l => l.level === 'error' || l.level === 'warn').length})
+                                </button>
+                                <button 
+                                  onClick={() => {
+                                    setDiagnosticLogs([]);
+                                    logDiagnostic('info', 'Console Stream', 'Diagnostic log buffers cleared.');
+                                  }}
+                                  className="text-[10px] font-mono text-starlight/30 hover:text-red-400 hover:underline flex items-center gap-1 transition-colors cursor-pointer ml-2"
+                                  title="Clear all recorded logs"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
 
-                            <div className="h-44 overflow-y-auto font-mono text-xs space-y-1.5 bg-black/60 p-3 rounded-lg border border-white/5 select-all text-left">
-                              {diagnosticLogs.map((log) => {
-                                const levelColors = {
-                                  success: 'text-emerald-400',
-                                  info: 'text-sky-300',
-                                  warn: 'text-amber-400',
-                                  error: 'text-red-400 font-bold font-mono'
-                                };
-                                return (
-                                  <div key={log.id} className="leading-5 leading-normal flex items-start gap-1 p-0.5 border-b border-white/[0.01]">
-                                    <span className="text-starlight/25 select-none">{log.timestamp}</span>
-                                    <span className="text-purple-400 font-bold select-none">[{log.module}]</span>
-                                    <span className={levelColors[log.level]}>{log.message}</span>
-                                    {log.errorDetails && (
-                                      <p className="text-[10px] text-red-300/70 border-l border-red-500/20 pl-2 mt-0.5 break-all font-mono">
-                                        {log.errorDetails}
-                                      </p>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                            <div className="h-56 overflow-y-auto font-mono text-xs space-y-1.5 bg-black/60 p-3.5 rounded-xl border border-white/5 select-all text-left custom-scrollbar">
+                              {diagnosticLogs
+                                .filter((log) => {
+                                  if (diagnosticLogFilter === 'WebSocket Link') return log.module === 'WebSocket Link';
+                                  if (diagnosticLogFilter === 'PIPELINE') return log.module !== 'WebSocket Link';
+                                  if (diagnosticLogFilter === 'ERRORS') return log.level === 'error' || log.level === 'warn';
+                                  return true;
+                                })
+                                .map((log) => {
+                                  const levelColors = {
+                                    success: 'text-emerald-400',
+                                    info: 'text-sky-300',
+                                    warn: 'text-amber-400',
+                                    error: 'text-red-400 font-bold font-mono'
+                                  };
+                                  const isWsModule = log.module === 'WebSocket Link';
+                                  return (
+                                    <div key={log.id} className={`leading-5 flex flex-col p-1.5 rounded-lg border-b border-white/[0.02] ${
+                                      isWsModule ? 'bg-cyan-950/[0.15] border-cyan-500/10' : ''
+                                    }`}>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-starlight/25 select-none text-[10px]">{log.timestamp}</span>
+                                        {isWsModule ? (
+                                          <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-1.5 py-0.5 rounded text-[10px] font-bold select-none flex items-center gap-1">
+                                            <Radio className="w-2.5 h-2.5 text-cyan-400" />
+                                            [{log.module}]
+                                          </span>
+                                        ) : (
+                                          <span className="text-purple-400 font-bold select-none text-[10px]">[{log.module}]</span>
+                                        )}
+                                        <span className={`${levelColors[log.level]} text-xs flex-1`}>{log.message}</span>
+                                      </div>
+                                      {log.errorDetails && (
+                                        <p className="text-[10px] text-red-300/80 border-l-2 border-red-500/30 pl-2.5 mt-1 ml-4 break-all font-mono bg-red-500/5 py-0.5 rounded-r">
+                                          {log.errorDetails}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              {diagnosticLogs.filter((log) => {
+                                if (diagnosticLogFilter === 'WebSocket Link') return log.module === 'WebSocket Link';
+                                if (diagnosticLogFilter === 'PIPELINE') return log.module !== 'WebSocket Link';
+                                if (diagnosticLogFilter === 'ERRORS') return log.level === 'error' || log.level === 'warn';
+                                return true;
+                              }).length === 0 && (
+                                <div className="text-center py-8 text-starlight/30 text-xs font-mono">
+                                  No diagnostic logs recorded under filter: <span className="text-cyan-400 font-bold">{diagnosticLogFilter}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
 

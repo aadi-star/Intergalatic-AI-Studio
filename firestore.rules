@@ -16,9 +16,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isOwnerVerified(userId) {
+      return isOwner(userId) && request.auth.token.email_verified == true;
+    }
+
     // Validates document ID string parameter to block characters or size exhaust attacks
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -29,95 +33,126 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
     // --- ENTITY VALIDATORS ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email'])
-        && data.uid is string && data.uid.size() <= 128
+        && data.keys().hasOnly(['uid', 'email', 'activeTheme', 'lastActive', 'trailerUrl'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
         && data.email is string && data.email.size() <= 256
-        && data.get('activeTheme', '') is string && data.get('activeTheme', '').size() <= 128
-        && data.get('lastActive', '') is string && data.get('lastActive', '').size() <= 128
-        && data.get('trailerUrl', '') is string && data.get('trailerUrl', '').size() <= 2048;
+        && isOptionalString(data, 'activeTheme', 128)
+        && isOptionalString(data, 'lastActive', 128)
+        && isOptionalString(data, 'trailerUrl', 2048);
     }
 
     function isValidCharacter(data) {
       return data.keys().hasAll(['id', 'name', 'role', 'description'])
-        && data.id is string && data.id.size() <= 128
+        && data.keys().hasOnly([
+          'id', 'name', 'role', 'description', 'avatar', 'voice',
+          'trailerUrl', 'manifesto', 'lipSyncUrl', 'animatedVideoUrl',
+          'syncSettings', 'aestheticTheme'
+        ])
+        && isValidId(data.id)
         && data.name is string && data.name.size() <= 128
         && data.role is string && data.role.size() <= 256
         && data.description is string && data.description.size() <= 2048
-        && data.get('avatar', '') is string && data.get('avatar', '').size() <= 2048
-        && data.get('voice', '') is string && data.get('voice', '').size() <= 128
-        && data.get('trailerUrl', '') is string && data.get('trailerUrl', '').size() <= 2048
-        && data.get('manifesto', '') is string && data.get('manifesto', '').size() <= 65536
-        && data.get('lipSyncUrl', '') is string && data.get('lipSyncUrl', '').size() <= 2048
-        && data.get('animatedVideoUrl', '') is string && data.get('animatedVideoUrl', '').size() <= 2048
-        && data.get('aestheticTheme', '') is string && data.get('aestheticTheme', '').size() <= 128
-        && (data.get('syncSettings', null) == null || (
+        && isOptionalString(data, 'avatar', 2048)
+        && isOptionalString(data, 'voice', 128)
+        && isOptionalString(data, 'trailerUrl', 2048)
+        && isOptionalString(data, 'manifesto', 65536)
+        && isOptionalString(data, 'lipSyncUrl', 2048)
+        && isOptionalString(data, 'animatedVideoUrl', 2048)
+        && isOptionalString(data, 'aestheticTheme', 128)
+        && (!('syncSettings' in data) || (
             data.syncSettings is map
-            && data.syncSettings.get('phonemeSensitivity', 0.0) is number
-            && data.syncSettings.get('jawRange', 0.0) is number
-            && data.syncSettings.get('blinkFrequency', 0.0) is number
+            && data.syncSettings.keys().hasOnly(['phonemeSensitivity', 'jawRange', 'blinkFrequency'])
+            && (!('phonemeSensitivity' in data.syncSettings) || data.syncSettings.phonemeSensitivity is number)
+            && (!('jawRange' in data.syncSettings) || data.syncSettings.jawRange is number)
+            && (!('blinkFrequency' in data.syncSettings) || data.syncSettings.blinkFrequency is number)
         ));
     }
 
     function isValidScriptSection(data) {
       return data.keys().hasAll(['id', 'title', 'content', 'status'])
-        && data.id is string && data.id.size() <= 128
+        && data.keys().hasOnly([
+          'id', 'title', 'content', 'status', 'audioData',
+          'audioMimeType', 'bRollUrl', 'bRollLabel', 'isVoiceGenerating'
+        ])
+        && isValidId(data.id)
         && data.title is string && data.title.size() <= 256
         && data.content is string && data.content.size() <= 65536
         && data.status is string && (data.status == 'pending' || data.status == 'generating' || data.status == 'completed')
-        && data.get('audioData', '') is string && data.get('audioData', '').size() <= 20000000
-        && data.get('audioMimeType', '') is string && data.get('audioMimeType', '').size() <= 128
-        && data.get('bRollUrl', '') is string && data.get('bRollUrl', '').size() <= 2048
-        && data.get('bRollLabel', '') is string && data.get('bRollLabel', '').size() <= 256
-        && data.get('isVoiceGenerating', false) is bool;
+        && isOptionalString(data, 'audioData', 102400)
+        && isOptionalString(data, 'audioMimeType', 128)
+        && isOptionalString(data, 'bRollUrl', 2048)
+        && isOptionalString(data, 'bRollLabel', 256)
+        && (!('isVoiceGenerating' in data) || data.isVoiceGenerating is bool);
     }
 
     function isValidChatHistory(data) {
       return data.keys().hasAll(['id', 'role', 'content', 'timestamp'])
-        && data.id is string && data.id.size() <= 128
+        && data.keys().hasOnly(['id', 'role', 'content', 'timestamp', 'createdAt'])
+        && isValidId(data.id)
         && data.role is string && (data.role == 'user' || data.role == 'assistant')
         && data.content is string && data.content.size() <= 65536
         && data.timestamp is string && data.timestamp.size() <= 128
-        && data.get('createdAt', '') is string && data.get('createdAt', '').size() <= 128;
+        && isOptionalString(data, 'createdAt', 128);
     }
 
     // --- COGNITIVE ROUTING & RULE MATCHING ---
 
     // Primary User Settings & Configuration
     match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidUserProfile(incoming());
-      allow update: if isOwner(userId) && isValidUserProfile(incoming()) 
-                     && incoming().uid == existing().uid; // Immutable user ID field matching
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == userId;
+      allow update: if isOwnerVerified(userId) && isValidId(userId) && isValidUserProfile(incoming())
+                     && incoming().uid == existing().uid
+                     && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'activeTheme', 'lastActive', 'trailerUrl']);
       allow delete, list: if false; // Protects PII data leaks from unauthorized scanning
     }
 
     // User Characters / Council Synapses
     match /users/{userId}/characters/{characterId} {
-      allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidId(characterId) && isValidCharacter(incoming());
-      allow update: if isOwner(userId) && isValidId(characterId) && isValidCharacter(incoming())
-                     && incoming().id == existing().id; // Enforce immutable document ID parameters
-      allow delete: if isOwner(userId) && isValidId(characterId);
+      allow get: if isOwner(userId) && isValidId(characterId);
+      allow list: if isOwner(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(characterId) && isValidCharacter(incoming()) && incoming().id == characterId;
+      allow update: if isOwnerVerified(userId) && isValidId(characterId) && isValidCharacter(incoming())
+                     && incoming().id == existing().id
+                     && incoming().diff(existing()).affectedKeys().hasOnly([
+                       'name', 'role', 'description', 'avatar', 'voice',
+                       'trailerUrl', 'manifesto', 'lipSyncUrl', 'animatedVideoUrl',
+                       'syncSettings', 'aestheticTheme'
+                     ]);
+      allow delete: if isOwnerVerified(userId) && isValidId(characterId);
     }
 
     // Scripts and Story boards
     match /users/{userId}/scripts/{scriptId} {
-      allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidId(scriptId) && isValidScriptSection(incoming());
-      allow update: if isOwner(userId) && isValidId(scriptId) && isValidScriptSection(incoming())
-                     && incoming().id == existing().id; // Enforce immutable document ID parameters
-      allow delete: if isOwner(userId) && isValidId(scriptId);
+      allow get: if isOwner(userId) && isValidId(scriptId);
+      allow list: if isOwner(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(scriptId) && isValidScriptSection(incoming()) && incoming().id == scriptId;
+      allow update: if isOwnerVerified(userId) && isValidId(scriptId) && isValidScriptSection(incoming())
+                     && incoming().id == existing().id
+                     && incoming().diff(existing()).affectedKeys().hasOnly([
+                       'title', 'content', 'status', 'audioData',
+                       'audioMimeType', 'bRollUrl', 'bRollLabel', 'isVoiceGenerating'
+                     ]);
+      allow delete: if isOwnerVerified(userId) && isValidId(scriptId);
     }
 
     // Cognitive Core Chat history
     match /users/{userId}/chatHistory/{messageId} {
-      allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidId(messageId) && isValidChatHistory(incoming());
-      allow update: if isOwner(userId) && isValidId(messageId) && isValidChatHistory(incoming())
-                     && incoming().id == existing().id; // Immutable historic message logs
-      allow delete: if isOwner(userId) && isValidId(messageId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow list: if isOwner(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(messageId) && isValidChatHistory(incoming()) && incoming().id == messageId;
+      allow update: if isOwnerVerified(userId) && isValidId(messageId) && isValidChatHistory(incoming())
+                     && incoming().id == existing().id
+                     && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'content', 'timestamp', 'createdAt']);
+      allow delete: if isOwnerVerified(userId) && isValidId(messageId);
     }
   }
 }
