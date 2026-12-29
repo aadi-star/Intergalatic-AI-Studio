@@ -1479,6 +1479,8 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
   };
   const [playbackVolume, setPlaybackVolume] = useState<number>(0.85);
   const [isPlaybackMuted, setIsPlaybackMuted] = useState<boolean>(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const playbackRateRef = useRef<number>(1);
 
   const handleVolumeChange = (newVol: number) => {
     setPlaybackVolume(newVol);
@@ -1492,6 +1494,16 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
     setIsPlaybackMuted(nextMuted);
     if (currentAudioRef.current) {
       currentAudioRef.current.volume = nextMuted ? 0 : playbackVolume;
+    }
+  };
+
+  const handlePlaybackRateChange = (newRate: number) => {
+    const snappedRate = Math.min(2, Math.max(0.5, Math.round(newRate * 2) / 2));
+    setPlaybackRate(snappedRate);
+    playbackRateRef.current = snappedRate;
+    if (currentAudioRef.current) {
+      currentAudioRef.current.playbackRate = snappedRate;
+      currentAudioRef.current.defaultPlaybackRate = snappedRate;
     }
   };
 
@@ -1666,7 +1678,7 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
               }));
             }
           }
-        }, 2200);
+        }, Math.max(600, Math.round(2200 / playbackRateRef.current)));
       }
       return;
     }
@@ -1733,6 +1745,8 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
       document.body.appendChild(audio);
 
       audio.volume = isPlaybackMuted ? 0 : playbackVolume;
+      audio.defaultPlaybackRate = playbackRateRef.current;
+      audio.playbackRate = playbackRateRef.current;
       currentAudioRef.current = audio;
 
       const finishLinePlayback = () => {
@@ -1749,7 +1763,7 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
           if (nextIndex < lines.length) {
             setTimeout(() => {
               playDialogueLine(sectionId, nextIndex, lines, true);
-            }, 500); // 500ms separation pause
+            }, Math.max(150, Math.round(500 / playbackRateRef.current))); // Speed-adjusted separation pause
           } else {
             setActiveSpeakerId?.(null);
             setPlaybackStates(prev => ({
@@ -1773,7 +1787,7 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
           try {
             window.speechSynthesis.cancel();
             const utterance = new SpeechSynthesisUtterance(cleanLineText);
-            utterance.rate = 1.05;
+            utterance.rate = playbackRateRef.current;
             utterance.pitch = line.speaker === 'lion' ? 0.8 : line.speaker === 'jaguar' ? 1.15 : 0.9;
             utterance.onend = finishLinePlayback;
             utterance.onerror = finishLinePlayback;
@@ -1792,7 +1806,7 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
           try {
             window.speechSynthesis.cancel();
             const utterance = new SpeechSynthesisUtterance(cleanLineText);
-            utterance.rate = 1.05;
+            utterance.rate = playbackRateRef.current;
             utterance.pitch = line.speaker === 'lion' ? 0.8 : line.speaker === 'jaguar' ? 1.15 : 0.9;
             utterance.onend = finishLinePlayback;
             utterance.onerror = finishLinePlayback;
@@ -3050,31 +3064,70 @@ const ScriptForge: React.FC<ScriptForgeProps> = ({
           )}
         </div>
 
-        {/* RIGHT COLUMN: SPEECH TUNER SLIDER */}
-        <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            className="p-2 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 text-starlight/85 hover:text-white transition-colors cursor-pointer"
-            title={isPlaybackMuted ? 'Unmute Speech Audio' : 'Mute Speech Audio'}
-          >
-            {isPlaybackMuted ? <VolumeX className="w-4 h-4 text-rose-450" /> : <Volume2 className="w-4 h-4 text-purple-400" />}
-          </button>
-          
-          <div className="flex flex-col w-28 text-left">
-            <div className="flex justify-between text-[8px] font-mono text-starlight/40 uppercase tracking-wider mb-0.5">
-              <span>Vocal Out</span>
-              <span>{isPlaybackMuted ? 'Muted' : `${Math.round(playbackVolume * 100)}%`}</span>
+        {/* RIGHT COLUMN: SPEECH SPEED & VOLUME TUNERS */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 w-full md:w-auto justify-end">
+          {/* Playback Speed Multiplier Slider */}
+          <div className="flex flex-col w-32 text-left">
+            <div className="flex justify-between items-center text-[8px] font-mono text-starlight/40 uppercase tracking-wider mb-0.5">
+              <span>Speed</span>
+              <span className="text-purple-300 font-bold">{playbackRate}x</span>
             </div>
             <input
               type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={playbackVolume}
-              onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+              min="0.5"
+              max="2"
+              step="0.5"
+              value={playbackRate}
+              onChange={(e) => handlePlaybackRateChange(parseFloat(e.target.value))}
+              aria-label="Speech playback speed multiplier"
+              title={`Playback speed: ${playbackRate}x`}
               className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500 text-purple-500"
             />
+            <div className="flex justify-between mt-1">
+              {[0.5, 1, 1.5, 2].map((speedOption) => (
+                <button
+                  key={speedOption}
+                  type="button"
+                  onClick={() => handlePlaybackRateChange(speedOption)}
+                  className={`text-[8px] font-mono leading-none transition-colors cursor-pointer ${
+                    playbackRate === speedOption
+                      ? 'text-purple-300 font-bold'
+                      : 'text-starlight/35 hover:text-starlight/75'
+                  }`}
+                >
+                  {speedOption}x
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden sm:block h-7 w-px bg-white/10" />
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="p-2 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 text-starlight/85 hover:text-white transition-colors cursor-pointer"
+              title={isPlaybackMuted ? 'Unmute Speech Audio' : 'Mute Speech Audio'}
+            >
+              {isPlaybackMuted ? <VolumeX className="w-4 h-4 text-rose-450" /> : <Volume2 className="w-4 h-4 text-purple-400" />}
+            </button>
+            
+            <div className="flex flex-col w-24 text-left">
+              <div className="flex justify-between text-[8px] font-mono text-starlight/40 uppercase tracking-wider mb-0.5">
+                <span>Vocal Out</span>
+                <span>{isPlaybackMuted ? 'Muted' : `${Math.round(playbackVolume * 100)}%`}</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={playbackVolume}
+                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-500 text-purple-500"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -3740,6 +3793,12 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
   const [mainAudioData, setMainAudioData] = useState<{ audioData: string; mimeType: string } | null>(null);
   const [logMessages, setLogMessages] = useState<string[]>([]);
   const [visualizerBars, setVisualizerBars] = useState<number[]>(Array(24).fill(10));
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const lastFrameTsRef = useRef<number>(0);
 
   // Initialize history from localStorage
   useEffect(() => {
@@ -3763,34 +3822,150 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
     }
   };
 
-  // Simulating soundwaves when playing
-  useEffect(() => {
-    let animId: any;
-    const isPlayingAny = isPlayingMain || currentlyPlayingId !== null;
-    
-    if (isPlayingAny) {
-      const updateBars = () => {
-        setVisualizerBars(Array(24).fill(0).map(() => Math.floor(Math.random() * 85) + 15));
-        animId = setTimeout(updateBars, 80);
-      };
-      updateBars();
-    } else {
-      setVisualizerBars(Array(24).fill(10));
+  const stopVisualizerLoop = () => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
     }
+    setVisualizerBars(Array(24).fill(10));
+  };
 
-    return () => {
-      if (animId) clearTimeout(animId);
-    };
-  }, [isPlayingMain, currentlyPlayingId]);
+  const cleanupActiveAudio = () => {
+    stopVisualizerLoop();
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.disconnect();
+      } catch (e) {}
+      sourceNodeRef.current = null;
+    }
+    if (activeAudioRef.current) {
+      try {
+        activeAudioRef.current.onended = null;
+        activeAudioRef.current.onerror = null;
+        activeAudioRef.current.onpause = null;
+        activeAudioRef.current.pause();
+      } catch (e) {}
+      activeAudioRef.current = null;
+    }
+    setActiveAudio(null);
+  };
 
-  // Audio cleanup on unmount
+  const startRealtimeAudioAnalysis = (audio: HTMLAudioElement) => {
+    try {
+      const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextCtor) return;
+
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioContextCtor();
+      }
+      const ctx = audioCtxRef.current;
+
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+
+      if (!analyserRef.current || analyserRef.current.context !== ctx) {
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        analyser.minDecibels = -85;
+        analyser.maxDecibels = -18;
+        analyser.connect(ctx.destination);
+        analyserRef.current = analyser;
+      }
+
+      const analyser = analyserRef.current;
+      const source = ctx.createMediaElementSource(audio);
+      source.connect(analyser);
+      sourceNodeRef.current = source;
+
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
+      const barCount = 24;
+      const minBin = 1;
+      const maxBin = Math.min(64, analyser.frequencyBinCount - 1);
+
+      const sampleSpectrum = (ts: number) => {
+        if (activeAudioRef.current !== audio || audio.paused || audio.ended) {
+          stopVisualizerLoop();
+          return;
+        }
+
+        if (ts - lastFrameTsRef.current >= 28) {
+          lastFrameTsRef.current = ts;
+          analyser.getByteFrequencyData(freqData);
+          analyser.getByteTimeDomainData(timeData);
+
+          // Compute instantaneous RMS amplitude from the active audio buffer
+          let sumSquares = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const centered = (timeData[i] - 128) / 128;
+            sumSquares += centered * centered;
+          }
+          const rmsAmplitude = Math.sqrt(sumSquares / timeData.length);
+          const amplitudeEnvelope = Math.min(1, rmsAmplitude * 3.4);
+
+          const nextBars = new Array<number>(barCount);
+          for (let b = 0; b < barCount; b++) {
+            // Logarithmic mapping across vocal-rich frequency spectrum
+            const startRatio = b / barCount;
+            const endRatio = (b + 1) / barCount;
+            const binStart = Math.max(
+              minBin,
+              Math.floor(minBin * Math.pow(maxBin / minBin, startRatio))
+            );
+            const binEnd = Math.max(
+              binStart,
+              Math.min(maxBin, Math.floor(minBin * Math.pow(maxBin / minBin, endRatio)))
+            );
+
+            let bandSum = 0;
+            let count = 0;
+            for (let k = binStart; k <= binEnd; k++) {
+              bandSum += freqData[k];
+              count++;
+            }
+            const bandNormalized = count > 0 ? bandSum / (count * 255) : 0;
+            const combinedEnergy = Math.min(1, bandNormalized * 0.78 + amplitudeEnvelope * 0.22);
+            const shapedHeight = Math.round(10 + Math.pow(combinedEnergy, 0.85) * 90);
+            nextBars[b] = Math.max(10, Math.min(100, shapedHeight));
+          }
+          setVisualizerBars(nextBars);
+        }
+
+        rafIdRef.current = requestAnimationFrame(sampleSpectrum);
+      };
+
+      return () => {
+        if (activeAudioRef.current !== audio || audio.paused || audio.ended) return;
+        lastFrameTsRef.current = 0;
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+        }
+        rafIdRef.current = requestAnimationFrame(sampleSpectrum);
+      };
+    } catch (err) {
+      console.warn("Web Audio API real-time spectrum analysis unavailable:", err);
+      return null;
+    }
+  };
+
+  // Audio & AudioContext cleanup on unmount
   useEffect(() => {
     return () => {
-      if (activeAudio) {
-        activeAudio.pause();
+      cleanupActiveAudio();
+      if (analyserRef.current) {
+        try {
+          analyserRef.current.disconnect();
+        } catch (e) {}
+        analyserRef.current = null;
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
       }
     };
-  }, [activeAudio]);
+  }, []);
 
   const presetTemplates = [
     {
@@ -3893,34 +4068,46 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
   };
 
   const playAudioBuffer = (base64Data: string, mimeType: string, onEnded: () => void) => {
-    if (activeAudio) {
-      try {
-        activeAudio.pause();
-      } catch (e) {}
-    }
+    cleanupActiveAudio();
     const audioUrl = formatAudioDataUri(base64Data, mimeType || 'audio/wav');
     const audio = new Audio(audioUrl);
+    audio.crossOrigin = 'anonymous';
+    activeAudioRef.current = audio;
     setActiveAudio(audio);
-    
-    audio.onended = () => {
+
+    const handleStop = () => {
+      if (activeAudioRef.current === audio) {
+        cleanupActiveAudio();
+      }
       onEnded();
     };
-    audio.onerror = () => {
-      onEnded();
-    };
-    
-    audio.play().catch(e => {
+
+    audio.onended = handleStop;
+    audio.onerror = handleStop;
+
+    const startSampling = startRealtimeAudioAnalysis(audio);
+    if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
+    }
+
+    audio.play().then(() => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      startSampling?.();
+    }).catch(e => {
       console.warn("Failed to play synthesized audio inside user iframe: ", e);
-      onEnded();
+      handleStop();
     });
   };
 
   const togglePlayMain = () => {
     if (!mainAudioData) return;
     if (isPlayingMain) {
-      if (activeAudio) activeAudio.pause();
+      cleanupActiveAudio();
       setIsPlayingMain(false);
     } else {
+      setCurrentlyPlayingId(null);
       playAudioBuffer(mainAudioData.audioData, mainAudioData.mimeType, () => {
         setIsPlayingMain(false);
       });
@@ -3930,7 +4117,7 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
 
   const togglePlayHistoryItem = (item: TtsHistoryItem) => {
     if (currentlyPlayingId === item.id) {
-      if (activeAudio) activeAudio.pause();
+      cleanupActiveAudio();
       setCurrentlyPlayingId(null);
     } else {
       setIsPlayingMain(false);
@@ -3943,8 +4130,8 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
 
   const handleDeleteHistoryItem = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (currentlyPlayingId === id && activeAudio) {
-      activeAudio.pause();
+    if (currentlyPlayingId === id) {
+      cleanupActiveAudio();
       setCurrentlyPlayingId(null);
     }
     const filtered = history.filter(item => item.id !== id);
@@ -3952,9 +4139,7 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
   };
 
   const handleClearHistory = () => {
-    if (activeAudio) {
-      activeAudio.pause();
-    }
+    cleanupActiveAudio();
     setCurrentlyPlayingId(null);
     setIsPlayingMain(false);
     saveHistory([]);
@@ -4149,27 +4334,30 @@ const TtsTransceiver = ({ characters }: { characters: Character[] }) => {
                 )}
               </button>
 
-              {/* Dynamic Sound Wave Form */}
+              {/* Real-Time Frequency & Amplitude Spectrum Visualizer */}
               <div className="w-full flex items-center justify-center gap-1.5 h-12 bg-black/30 rounded-2xl px-6 border border-white/5 overflow-hidden">
-                {visualizerBars.map((barHeight, idx) => (
-                  <motion.div
-                    key={idx}
-                    animate={{ height: `${barHeight}%` }}
-                    transition={{ type: 'spring', damping: 10, stiffness: 100 }}
-                    style={{ minHeight: '4px' }}
-                    className={`w-1 rounded-full ${
-                      isPlayingMain || currentlyPlayingId
-                        ? selectedVoice === 'lion'
-                          ? 'bg-amber-400'
-                          : selectedVoice === 'jaguar'
-                          ? 'bg-purple-400'
-                          : selectedVoice === 'tiger'
-                          ? 'bg-red-400'
-                          : 'bg-blue-400'
-                        : 'bg-white/10'
-                    }`}
-                  />
-                ))}
+                {visualizerBars.map((barHeight, idx) => {
+                  const isActive = isPlayingMain || currentlyPlayingId !== null;
+                  const isPeak = isActive && barHeight > 60;
+                  return (
+                    <motion.div
+                      key={idx}
+                      animate={{ height: `${barHeight}%` }}
+                      transition={{ duration: 0.055, ease: 'linear' }}
+                      className={`w-1 min-h-1 rounded-full ${
+                        isActive
+                          ? selectedVoice === 'lion'
+                            ? isPeak ? 'bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.7)]' : 'bg-amber-400'
+                            : selectedVoice === 'jaguar'
+                            ? isPeak ? 'bg-purple-300 shadow-[0_0_8px_rgba(192,132,252,0.7)]' : 'bg-purple-400'
+                            : selectedVoice === 'tiger'
+                            ? isPeak ? 'bg-red-300 shadow-[0_0_8px_rgba(248,113,113,0.7)]' : 'bg-red-400'
+                            : isPeak ? 'bg-blue-300 shadow-[0_0_8px_rgba(96,165,250,0.7)]' : 'bg-blue-400'
+                          : 'bg-white/10'
+                      }`}
+                    />
+                  );
+                })}
               </div>
 
               {mainAudioData && (
