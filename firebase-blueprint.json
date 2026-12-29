@@ -69,6 +69,41 @@
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 128 }
       },
       "required": ["id", "role", "content", "timestamp"]
+    },
+    "StudioClip": {
+      "title": "StudioClip",
+      "description": "Video clip metadata saved to the persistent Movie Studio Clip Library and timeline",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "duration": { "type": "number" },
+        "trimStart": { "type": "number" },
+        "trimEnd": { "type": "number" },
+        "source": { "type": "string", "enum": ["media-lab", "assembly-council", "b-roll", "external"] },
+        "order": { "type": "number" },
+        "chapterId": { "type": "string", "maxLength": 128 },
+        "prompt": { "type": "string", "maxLength": 4096 },
+        "notes": { "type": "string", "maxLength": 2048 },
+        "aspectRatio": { "type": "string", "maxLength": 16 },
+        "resolution": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 128 }
+      },
+      "required": ["id", "title", "url", "duration", "trimStart", "trimEnd", "source", "order"]
+    },
+    "StudioChapter": {
+      "title": "StudioChapter",
+      "description": "Ordered chapter grouping clips inside the Movie Studio timeline organizer",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "order": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1024 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 128 }
+      },
+      "required": ["id", "title", "order"]
     }
   },
   "firestore": {
@@ -87,6 +122,14 @@
     "/users/{userId}/chatHistory/{messageId}": {
       "schema": "ChatHistory",
       "description": "Chat transcript records between user and the Oracle central core"
+    },
+    "/users/{userId}/studioClips/{clipId}": {
+      "schema": "StudioClip",
+      "description": "Persistent Movie Studio clip metadata and trim settings"
+    },
+    "/users/{userId}/studioChapters/{chapterId}": {
+      "schema": "StudioChapter",
+      "description": "Ordered chapters organizing Movie Studio timeline sequences"
     }
   }
 }

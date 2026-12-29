@@ -103,6 +103,44 @@ service cloud.firestore {
         && isOptionalString(data, 'createdAt', 128);
     }
 
+    function isValidStudioClip(data) {
+      return data.keys().hasAll(['id', 'title', 'url', 'duration', 'trimStart', 'trimEnd', 'source', 'order'])
+        && data.keys().hasOnly([
+          'id', 'title', 'url', 'duration', 'trimStart', 'trimEnd',
+          'source', 'order', 'chapterId', 'prompt', 'notes',
+          'aspectRatio', 'resolution', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 2048
+        && data.duration is number && data.duration >= 0 && data.duration <= 86400
+        && data.trimStart is number && data.trimStart >= 0 && data.trimStart <= 86400
+        && data.trimEnd is number && data.trimEnd >= data.trimStart && data.trimEnd <= 86400
+        && data.source is string && (
+          data.source == 'media-lab' ||
+          data.source == 'assembly-council' ||
+          data.source == 'b-roll' ||
+          data.source == 'external'
+        )
+        && data.order is number && data.order >= 0 && data.order <= 1000000
+        && (!('chapterId' in data) || (data.chapterId is string && data.chapterId.size() <= 128 && (data.chapterId.size() == 0 || data.chapterId.matches('^[a-zA-Z0-9_\\-]+$'))))
+        && isOptionalString(data, 'prompt', 4096)
+        && isOptionalString(data, 'notes', 2048)
+        && isOptionalString(data, 'aspectRatio', 16)
+        && isOptionalString(data, 'resolution', 16)
+        && isOptionalString(data, 'createdAt', 128);
+    }
+
+    function isValidStudioChapter(data) {
+      return data.keys().hasAll(['id', 'title', 'order'])
+        && data.keys().hasOnly(['id', 'title', 'order', 'description', 'createdAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.order is number && data.order >= 0 && data.order <= 100000
+        && isOptionalString(data, 'description', 1024)
+        && isOptionalString(data, 'createdAt', 128);
+    }
+
     // --- COGNITIVE ROUTING & RULE MATCHING ---
 
     // Primary User Settings & Configuration
@@ -153,6 +191,32 @@ service cloud.firestore {
                      && incoming().id == existing().id
                      && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'content', 'timestamp', 'createdAt']);
       allow delete: if isOwnerVerified(userId) && isValidId(messageId);
+    }
+
+    // Movie Studio Clip Library & Timeline Clips
+    match /users/{userId}/studioClips/{clipId} {
+      allow get: if isOwner(userId) && isValidId(clipId);
+      allow list: if isOwner(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(clipId) && isValidStudioClip(incoming()) && incoming().id == clipId;
+      allow update: if isOwnerVerified(userId) && isValidId(clipId) && isValidStudioClip(incoming())
+                     && incoming().id == existing().id
+                     && incoming().diff(existing()).affectedKeys().hasOnly([
+                       'title', 'url', 'duration', 'trimStart', 'trimEnd',
+                       'source', 'order', 'chapterId', 'prompt', 'notes',
+                       'aspectRatio', 'resolution'
+                     ]);
+      allow delete: if isOwnerVerified(userId) && isValidId(clipId);
+    }
+
+    // Movie Studio Chapters
+    match /users/{userId}/studioChapters/{chapterId} {
+      allow get: if isOwner(userId) && isValidId(chapterId);
+      allow list: if isOwner(userId);
+      allow create: if isOwnerVerified(userId) && isValidId(chapterId) && isValidStudioChapter(incoming()) && incoming().id == chapterId;
+      allow update: if isOwnerVerified(userId) && isValidId(chapterId) && isValidStudioChapter(incoming())
+                     && incoming().id == existing().id
+                     && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'description']);
+      allow delete: if isOwnerVerified(userId) && isValidId(chapterId);
     }
   }
 }

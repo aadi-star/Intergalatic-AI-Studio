@@ -60,7 +60,8 @@ import {
   SkipBack,
   Square,
   Eye,
-  EyeOff
+  EyeOff,
+  Film
 } from 'lucide-react';
 
 import { 
@@ -71,6 +72,7 @@ import {
   googleProvider, 
   doc, 
   setDoc, 
+  deleteDoc,
   getDoc, 
   collection, 
   getDocs, 
@@ -81,6 +83,7 @@ import {
 import { User } from 'firebase/auth';
 
 import { MediaLab } from './components/MediaLab.tsx';
+import { MovieStudio, StudioClip, StudioChapter } from './components/MovieStudio.tsx';
 
 // --- Types ---
 interface Character {
@@ -484,6 +487,7 @@ const Sidebar = ({
     { id: 'script', icon: ScrollText, label: 'Script Forge', desc: 'Narrative Logic' },
     { id: 'tts', icon: Volume2, label: 'TTS Transceiver', desc: 'Voice Synthesis' },
     { id: 'media-lab', icon: Radio, label: 'Media Lab', desc: 'A/V & Voice Forge' },
+    { id: 'movie-studio', icon: Film, label: 'Movie Studio', desc: 'Timeline & Chapters' },
     { id: 'workflow', icon: CheckCircle2, label: 'Workflow', desc: 'Production Sync' },
     { id: 'youtube', icon: Youtube, label: 'YT Optimization', desc: 'Signal Propagation' },
     { id: 'android', icon: Smartphone, label: 'Android Sync', desc: 'Companion Link' },
@@ -4916,6 +4920,247 @@ export default function App() {
   ];
   
   const [bRolls, setBRolls] = useState<BRoll[]>(DEFAULT_B_ROLLS);
+
+  // --- Movie Studio Persistent Clip Library & Chapter Organizer State ---
+  const [studioClips, setStudioClips] = useState<StudioClip[]>(() => {
+    try {
+      const raw = localStorage.getItem('intergalactic_studio_clips_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [studioChapters, setStudioChapters] = useState<StudioChapter[]>(() => {
+    try {
+      const raw = localStorage.getItem('intergalactic_studio_chapters_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('intergalactic_studio_clips_v1', JSON.stringify(studioClips));
+    } catch {}
+  }, [studioClips]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('intergalactic_studio_chapters_v1', JSON.stringify(studioChapters));
+    } catch {}
+  }, [studioChapters]);
+
+  const makeSafeDocId = (prefix: string): string => {
+    const raw = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    return raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  };
+
+  const serializeStudioClipForFirestore = (clip: StudioClip): Record<string, any> => {
+    const cleanId = (clampStr(clip.id, 128) || makeSafeDocId('clip')).replace(/[^a-zA-Z0-9_-]/g, '-');
+    const safeDur = Math.max(0, Math.min(86400, Number.isFinite(clip.duration) ? clip.duration : 6));
+    const safeStart = Math.max(0, Math.min(safeDur, Number.isFinite(clip.trimStart) ? clip.trimStart : 0));
+    const safeEnd = Math.max(safeStart, Math.min(86400, Number.isFinite(clip.trimEnd) ? clip.trimEnd : safeDur));
+    const validSource =
+      clip.source === 'media-lab' ||
+      clip.source === 'assembly-council' ||
+      clip.source === 'b-roll' ||
+      clip.source === 'external'
+        ? clip.source
+        : 'external';
+    const out: Record<string, any> = {
+      id: cleanId,
+      title: clampStr(clip.title, 200) || 'Untitled Clip',
+      url: clampStr(clip.url, 2048) || '',
+      duration: Math.round(safeDur * 10) / 10,
+      trimStart: Math.round(safeStart * 10) / 10,
+      trimEnd: Math.round(safeEnd * 10) / 10,
+      source: validSource,
+      order: Math.max(0, Math.min(1000000, Number.isFinite(clip.order) ? Math.round(clip.order) : 0)),
+    };
+    const chapterId = (clampStr(clip.chapterId, 128) || '').replace(/[^a-zA-Z0-9_-]/g, '-');
+    if (chapterId !== '') out.chapterId = chapterId;
+    else if (clip.chapterId === '') out.chapterId = '';
+    const prompt = clampStr(clip.prompt, 4096);
+    if (prompt) out.prompt = prompt;
+    const notes = clampStr(clip.notes, 2048);
+    if (notes) out.notes = notes;
+    const aspectRatio = clampStr(clip.aspectRatio, 16);
+    if (aspectRatio) out.aspectRatio = aspectRatio;
+    const resolution = clampStr(clip.resolution, 16);
+    if (resolution) out.resolution = resolution;
+    const createdAt = clampStr(clip.createdAt, 128);
+    if (createdAt) out.createdAt = createdAt;
+    return out;
+  };
+
+  const serializeStudioChapterForFirestore = (chapter: StudioChapter): Record<string, any> => {
+    const cleanId = (clampStr(chapter.id, 128) || makeSafeDocId('ch')).replace(/[^a-zA-Z0-9_-]/g, '-');
+    const out: Record<string, any> = {
+      id: cleanId,
+      title: clampStr(chapter.title, 200) || 'Untitled Chapter',
+      order: Math.max(0, Math.min(100000, Number.isFinite(chapter.order) ? Math.round(chapter.order) : 0)),
+    };
+    const desc = clampStr(chapter.description, 1024);
+    if (desc) out.description = desc;
+    const createdAt = clampStr(chapter.createdAt, 128);
+    if (createdAt) out.createdAt = createdAt;
+    return out;
+  };
+
+  const persistStudioClipDoc = async (clip: StudioClip) => {
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const payload = serializeStudioClipForFirestore(clip);
+    if (!payload.url || payload.url.startsWith('data:')) return;
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'studioClips', payload.id), payload);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/studioClips/${payload.id}`);
+    }
+  };
+
+  const persistStudioChapterDoc = async (chapter: StudioChapter) => {
+    if (!user || cloudSyncReadyUidRef.current !== user.uid) return;
+    const payload = serializeStudioChapterForFirestore(chapter);
+    try {
+      await setDoc(doc(db, 'users', user.uid, 'studioChapters', payload.id), payload);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}/studioChapters/${payload.id}`);
+    }
+  };
+
+  const handleAddStudioClip = (input: Omit<StudioClip, 'id' | 'order' | 'createdAt'>) => {
+    const id = makeSafeDocId('clip');
+    const cleanUrl = (input.url || '').trim();
+    if (!cleanUrl) return;
+    const safeDur = Math.max(0.5, Math.min(86400, Number.isFinite(input.duration) ? input.duration : 8));
+    const safeStart = Math.max(0, Math.min(safeDur - 0.5, Number.isFinite(input.trimStart) ? input.trimStart : 0));
+    const safeEnd = Math.max(safeStart + 0.5, Math.min(safeDur, Number.isFinite(input.trimEnd) ? input.trimEnd : safeDur));
+    const targetChapter = input.chapterId || '';
+    setStudioClips(prev => {
+      // Avoid accidental duplicate registration from auto-capture callbacks
+      const existing = prev.find(c => c.url === cleanUrl && !input.title.endsWith('(Copy)'));
+      if (existing) return prev;
+      const maxOrder = prev
+        .filter(c => (c.chapterId || '') === targetChapter)
+        .reduce((m, c) => Math.max(m, c.order), -1);
+      const nextClip: StudioClip = {
+        ...input,
+        id,
+        url: cleanUrl,
+        title: (input.title || 'Untitled Clip').slice(0, 200),
+        duration: Math.round(safeDur * 10) / 10,
+        trimStart: Math.round(safeStart * 10) / 10,
+        trimEnd: Math.round(safeEnd * 10) / 10,
+        chapterId: targetChapter,
+        order: maxOrder + 1,
+        createdAt: new Date().toISOString(),
+      };
+      void persistStudioClipDoc(nextClip);
+      return [...prev, nextClip];
+    });
+  };
+
+  const handleUpdateStudioClip = (clipId: string, patch: Partial<StudioClip>) => {
+    setStudioClips(prev =>
+      prev.map(c => {
+        if (c.id !== clipId) return c;
+        const updated: StudioClip = { ...c, ...patch, id: c.id, createdAt: c.createdAt };
+        void persistStudioClipDoc(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleDeleteStudioClip = (clipId: string) => {
+    setStudioClips(prev => prev.filter(c => c.id !== clipId));
+    if (user && cloudSyncReadyUidRef.current === user.uid) {
+      deleteDoc(doc(db, 'users', user.uid, 'studioClips', clipId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `users/${user.uid}/studioClips/${clipId}`);
+      });
+    }
+  };
+
+  const handleReorderStudioClips = (chapterId: string, orderedClipIds: string[]) => {
+    setStudioClips(prev => {
+      const updatedDocs: StudioClip[] = [];
+      const next = prev.map(c => {
+        if (c.chapterId !== chapterId) return c;
+        const newIdx = orderedClipIds.indexOf(c.id);
+        if (newIdx === -1 || newIdx === c.order) return c;
+        const updated = { ...c, order: newIdx };
+        updatedDocs.push(updated);
+        return updated;
+      });
+      updatedDocs.forEach(d => void persistStudioClipDoc(d));
+      return next;
+    });
+  };
+
+  const handleAddStudioChapter = (title: string, description?: string): string => {
+    const id = makeSafeDocId('ch');
+    setStudioChapters(prev => {
+      const maxOrder = prev.reduce((m, ch) => Math.max(m, ch.order), -1);
+      const nextCh: StudioChapter = {
+        id,
+        title: (title || `Chapter ${prev.length + 1}`).slice(0, 200),
+        description: (description || '').slice(0, 1024),
+        order: maxOrder + 1,
+        createdAt: new Date().toISOString(),
+      };
+      void persistStudioChapterDoc(nextCh);
+      return [...prev, nextCh];
+    });
+    return id;
+  };
+
+  const handleUpdateStudioChapter = (chapterId: string, patch: Partial<StudioChapter>) => {
+    setStudioChapters(prev =>
+      prev.map(ch => {
+        if (ch.id !== chapterId) return ch;
+        const updated: StudioChapter = { ...ch, ...patch, id: ch.id, createdAt: ch.createdAt };
+        void persistStudioChapterDoc(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleDeleteStudioChapter = (chapterId: string) => {
+    setStudioChapters(prev => prev.filter(ch => ch.id !== chapterId));
+    // Safely unassign clips back to Library Pool instead of deleting them
+    setStudioClips(prev =>
+      prev.map(c => {
+        if (c.chapterId !== chapterId) return c;
+        const updated = { ...c, chapterId: '' };
+        void persistStudioClipDoc(updated);
+        return updated;
+      })
+    );
+    if (user && cloudSyncReadyUidRef.current === user.uid) {
+      deleteDoc(doc(db, 'users', user.uid, 'studioChapters', chapterId)).catch(err => {
+        handleFirestoreError(err, OperationType.DELETE, `users/${user.uid}/studioChapters/${chapterId}`);
+      });
+    }
+  };
+
+  const handleReorderStudioChapters = (orderedChapterIds: string[]) => {
+    setStudioChapters(prev => {
+      const updatedDocs: StudioChapter[] = [];
+      const next = prev.map(ch => {
+        const newIdx = orderedChapterIds.indexOf(ch.id);
+        if (newIdx === -1 || newIdx === ch.order) return ch;
+        const updated = { ...ch, order: newIdx };
+        updatedDocs.push(updated);
+        return updated;
+      });
+      updatedDocs.forEach(d => void persistStudioChapterDoc(d));
+      return next;
+    });
+  };
   
   // --- Triumvirate Debate Mode State Core ---
   const [directorMode, setDirectorMode] = useState<boolean>(false);
@@ -5128,6 +5373,31 @@ export default function App() {
               lastSyncedChatRef.current = JSON.stringify(mapped);
               setIntelMessages(mapped);
             }
+          }
+
+          // 5. Fetch Movie Studio chapters and clips
+          const studioChaptersRef = collection(db, 'users', currentUser.uid, 'studioChapters');
+          const studioChaptersSnap = await getDocs(studioChaptersRef);
+          if (!studioChaptersSnap.empty) {
+            const cloudChapters = studioChaptersSnap.docs.map(d => d.data() as StudioChapter);
+            setStudioChapters(prev => {
+              const map = new Map<string, StudioChapter>();
+              prev.forEach(ch => map.set(ch.id, ch));
+              cloudChapters.forEach(ch => map.set(ch.id, ch));
+              return Array.from(map.values()).sort((a, b) => a.order - b.order);
+            });
+          }
+
+          const studioClipsRef = collection(db, 'users', currentUser.uid, 'studioClips');
+          const studioClipsSnap = await getDocs(studioClipsRef);
+          if (!studioClipsSnap.empty) {
+            const cloudClips = studioClipsSnap.docs.map(d => d.data() as StudioClip);
+            setStudioClips(prev => {
+              const map = new Map<string, StudioClip>();
+              prev.forEach(c => map.set(c.id, c));
+              cloudClips.forEach(c => map.set(c.id, c));
+              return Array.from(map.values());
+            });
           }
 
           cloudSyncReadyUidRef.current = currentUser.uid;
@@ -6640,8 +6910,17 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
             clearInterval(pollInterval);
             setCharacters(prev => prev.map(c => c.id === charId ? { ...c, lipSyncUrl: statusData.videoUrl } : c));
             setBRolls(prev => [{ id: data.videoId || `lip-${Date.now()}`, url: statusData.videoUrl, label: `Council Speech: ${char.name}` }, ...prev.filter(b => b.url !== statusData.videoUrl)].slice(0, 12));
+            handleAddStudioClip({
+              title: `Council Speech: ${char.name}`,
+              url: statusData.videoUrl,
+              duration: 6,
+              trimStart: 0,
+              trimEnd: 6,
+              source: 'assembly-council',
+              notes: `AI speaking clip for ${char.name}`,
+            });
             setGeneratingLipSyncs(prev => ({ ...prev, [charId]: false }));
-            setNotification({ message: `${char.name}'s custom AI speaking video is ready!`, type: 'success' });
+            setNotification({ message: `${char.name}'s custom AI speaking video is ready and saved to Movie Studio!`, type: 'success' });
             logDiagnostic('success', 'Lip-Sync & Dialogue Integration', `Generated AI speaking video for ${char.name}.`);
           } else if (statusData.status === 'failed') {
             clearInterval(pollInterval);
@@ -6725,8 +7004,17 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
             clearInterval(pollInterval);
             setCharacters(prev => prev.map(c => c.id === charId ? { ...c, animatedVideoUrl: statusData.videoUrl } : c));
             setBRolls(prev => [{ id: data.videoId || `anim-${Date.now()}`, url: statusData.videoUrl, label: `Council Clip: ${char.name}` }, ...prev.filter(b => b.url !== statusData.videoUrl)].slice(0, 12));
+            handleAddStudioClip({
+              title: `Council Clip: ${char.name}`,
+              url: statusData.videoUrl,
+              duration: 6,
+              trimStart: 0,
+              trimEnd: 6,
+              source: 'assembly-council',
+              prompt: finalPrompt,
+            });
             setGeneratingAnimateVideos(prev => ({ ...prev, [charId]: false }));
-            setNotification({ message: `${char.name}'s custom AI video is ready!`, type: 'success' });
+            setNotification({ message: `${char.name}'s custom AI video is ready and saved to Movie Studio!`, type: 'success' });
             logDiagnostic('success', 'Video Generator (Omni)', `AI cinematic video rendered for ${char.name} successfully.`);
           } else if (statusData.status === 'failed') {
             clearInterval(pollInterval);
@@ -7745,7 +8033,7 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
             <div>
               <span className="text-[10px] font-mono text-starlight/40 uppercase tracking-[0.2em] leading-none block">AI CORE OPERATIONAL INTERFACE</span>
               <h2 className="text-xl font-display font-bold text-starlight mt-1 flex items-center gap-2 capitalize">
-                <span>{activeTab === 'overview' ? 'Command Center Dashboard' : activeTab === 'about' ? 'About Workspace & Assembly' : activeTab + ' Sync Zone'}</span>
+                <span>{activeTab === 'overview' ? 'Command Center Dashboard' : activeTab === 'movie-studio' ? 'Movie Studio & Timeline' : activeTab === 'about' ? 'About Workspace & Assembly' : activeTab + ' Sync Zone'}</span>
               </h2>
             </div>
             
@@ -8839,6 +9127,48 @@ Very well. But my claws remain on the emergency shutdown. Any breach of organic 
                       type: 'success'
                     });
                   }}
+                  onSaveClipToStudio={(clipData) => {
+                    handleAddStudioClip({
+                      title: clipData.title,
+                      url: clipData.url,
+                      duration: clipData.duration,
+                      trimStart: 0,
+                      trimEnd: clipData.duration,
+                      source: clipData.source,
+                      prompt: clipData.prompt,
+                      aspectRatio: clipData.aspectRatio,
+                      resolution: clipData.resolution,
+                    });
+                  }}
+                  onOpenMovieStudio={() => setActiveTab('movie-studio')}
+                />
+              </motion.div>
+            )}
+
+            {activeTab === 'movie-studio' && (
+              <motion.div
+                key="movie-studio"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="space-y-8"
+              >
+                <MovieStudio
+                  clips={studioClips}
+                  chapters={studioChapters}
+                  bRolls={bRolls}
+                  characters={characters}
+                  isCloudSynced={!!user && cloudSyncReadyUidRef.current === user.uid}
+                  isSyncing={isSyncing}
+                  onAddClip={handleAddStudioClip}
+                  onUpdateClip={handleUpdateStudioClip}
+                  onDeleteClip={handleDeleteStudioClip}
+                  onReorderClips={handleReorderStudioClips}
+                  onAddChapter={handleAddStudioChapter}
+                  onUpdateChapter={handleUpdateStudioChapter}
+                  onDeleteChapter={handleDeleteStudioChapter}
+                  onReorderChapters={handleReorderStudioChapters}
+                  onNotify={(message, type) => setNotification({ message, type })}
                 />
               </motion.div>
             )}

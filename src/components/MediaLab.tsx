@@ -22,7 +22,8 @@ import {
   Smile, 
   VolumeX,
   Compass,
-  ArrowRight
+  ArrowRight,
+  Film
 } from 'lucide-react';
 
 interface Character {
@@ -41,9 +42,25 @@ interface MediaLabProps {
   characters: Character[];
   activeTheme: string;
   onAddBRoll?: (bRoll: { id: string; url: string; label: string }) => void;
+  onSaveClipToStudio?: (clip: {
+    title: string;
+    url: string;
+    duration: number;
+    source: 'media-lab';
+    prompt?: string;
+    aspectRatio?: string;
+    resolution?: string;
+  }) => void;
+  onOpenMovieStudio?: () => void;
 }
 
-export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onAddBRoll }) => {
+export const MediaLab: React.FC<MediaLabProps> = ({
+  characters,
+  activeTheme,
+  onAddBRoll,
+  onSaveClipToStudio,
+  onOpenMovieStudio
+}) => {
   const [subTab, setSubTab] = useState<'video' | 'transcribe' | 'voice'>('video');
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' | null }>({ message: '', type: null });
 
@@ -356,6 +373,19 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
               id: jobData.videoId || `lab-${Date.now()}`,
               url: statusData.videoUrl,
               label: `Media Lab: ${labelText}`
+            });
+          }
+          if (onSaveClipToStudio) {
+            const labelText = promptSnapshot.length > 60 ? promptSnapshot.substring(0, 57) + '...' : (promptSnapshot || 'Media Lab AI Clip');
+            const durSeconds = parseInt(duration.replace('s', ''), 10) || 6;
+            onSaveClipToStudio({
+              title: labelText,
+              url: statusData.videoUrl,
+              duration: durSeconds,
+              source: 'media-lab',
+              prompt: promptSnapshot,
+              aspectRatio,
+              resolution
             });
           }
         } else if (statusData.status === 'failed') {
@@ -959,7 +989,31 @@ export const MediaLab: React.FC<MediaLabProps> = ({ characters, activeTheme, onA
                       <p className="text-xs font-mono text-emerald-400 uppercase font-black tracking-widest">AI VIDEO READY</p>
                       <p className="text-[10px] font-sans text-starlight/60 truncate mt-1 leading-relaxed">Prompt: &ldquo;{generatedPromptSnapshot || videoPrompt}&rdquo;</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onSaveClipToStudio && (
+                        <button
+                          onClick={() => {
+                            const promptText = generatedPromptSnapshot || videoPrompt || 'Media Lab AI Clip';
+                            const title = promptText.length > 60 ? promptText.substring(0, 57) + '...' : promptText;
+                            const durSeconds = parseInt(duration.replace('s', ''), 10) || 6;
+                            onSaveClipToStudio({
+                              title,
+                              url: generatedVideoUrl,
+                              duration: durSeconds,
+                              source: 'media-lab',
+                              prompt: promptText,
+                              aspectRatio,
+                              resolution
+                            });
+                            if (onOpenMovieStudio) onOpenMovieStudio();
+                          }}
+                          className="p-3 bg-purple-600/90 hover:bg-purple-500 text-white rounded-lg transition-all cursor-pointer flex items-center gap-1.5 text-xs font-sans font-bold"
+                          title="Save this clip and open Movie Studio timeline"
+                        >
+                          <Film className="w-3.5 h-3.5" />
+                          <span>Open in Movie Studio</span>
+                        </button>
+                      )}
                       <button
                         onClick={handleGenerateVideo}
                         className="p-3 bg-white/5 hover:bg-white/10 text-starlight border border-white/10 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono"

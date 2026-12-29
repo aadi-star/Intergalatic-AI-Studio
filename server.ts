@@ -1581,6 +1581,24 @@ app.get("/api/check-animate-status", async (req, res) => {
   }
 });
 
+// List completed in-memory generated Omni Flash video clips for Movie Studio import
+app.get("/api/generated-videos", (_req, res) => {
+  const clips = Array.from(generatedVideoJobs.values())
+    .filter((job) => job.status === 'completed' && !!job.videoBuffer)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((job) => ({
+      id: job.id,
+      url: `/api/generated-video/${job.id}`,
+      label: job.label || (job.prompt ? job.prompt.slice(0, 60) : 'Generated AI Clip'),
+      prompt: job.prompt || '',
+      mimeType: job.mimeType || 'video/mp4',
+      sizeBytes: job.videoBuffer ? job.videoBuffer.length : 0,
+      createdAt: job.createdAt,
+    }));
+
+  return res.json({ clips });
+});
+
 // Binary MP4 delivery endpoint for generated Omni Flash videos with full HTTP Range (206) support
 app.get("/api/generated-video/:jobId", (req, res) => {
   const { jobId } = req.params;
